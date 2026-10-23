@@ -70,6 +70,44 @@
           </div>
         </section>
 
+        <!-- Library Map (Separate Card) -->
+        <section v-if="has2DMap" class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 text-left">
+          <h2 class="text-sm font-bold text-slate-700 uppercase tracking-wider mb-4">Library Map</h2>
+          
+          <div class="p-4 bg-gradient-to-r from-blue-50/70 via-indigo-50/40 to-slate-50 border border-blue-100 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+            <div class="flex items-center space-x-3.5">
+              <div 
+                class="w-14 h-14 rounded-xl overflow-hidden bg-white border border-blue-200 flex-shrink-0 cursor-pointer shadow-2xs group relative"
+                @click="openMapModal(0)"
+                title="Click to view full map"
+              >
+                <img 
+                  :src="allMaps[0]" 
+                  alt="Library Map Preview" 
+                  class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300" 
+                />
+                <div class="absolute inset-0 bg-blue-900/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                  <Eye class="w-4 h-4 text-white" />
+                </div>
+              </div>
+              <div class="text-left">
+                <h4 class="text-xs font-bold text-slate-800">Library Map</h4>
+                <p class="text-[11px] text-slate-500 mt-0.5">
+                  Click view to inspect seating zones, desks, and floor layout in detail.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              @click="openMapModal(0)"
+              class="self-start sm:self-center inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer active:scale-95"
+            >
+              <Eye class="w-3.5 h-3.5" />
+              <span>View</span>
+            </button>
+          </div>
+        </section>
+
         <!-- Facilities -->
         <section class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 text-left">
           <h2 class="text-sm font-bold text-slate-700 uppercase tracking-wider mb-5">Facilities & Amenities</h2>
@@ -339,6 +377,158 @@
       Back to Libraries
     </router-link>
   </div>
+
+  <!-- 2D Map Modal -->
+  <Teleport to="body">
+    <div 
+      v-if="showMapModal && mapImageUrl" 
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200 font-outfit"
+      @click.self="showMapModal = false"
+    >
+      <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+        <!-- Modal Header -->
+        <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/80">
+          <div class="flex items-center space-x-3">
+            <div class="p-2 bg-blue-100 text-blue-700 rounded-xl">
+              <Map class="w-5 h-5" />
+            </div>
+            <div class="text-left">
+              <div class="flex items-center space-x-2">
+                <h3 class="text-base font-bold text-slate-800">Library Map</h3>
+                <span 
+                  v-if="allMaps.length > 1"
+                  class="px-2 py-0.5 text-[10px] font-bold bg-blue-100 text-blue-800 rounded-md font-mono"
+                >
+                  Map {{ activeMapIndex + 1 }} of {{ allMaps.length }}
+                </span>
+              </div>
+              <p class="text-xs text-slate-500">{{ library.name }} - Floor Layout & Seat Map</p>
+            </div>
+          </div>
+          <div class="flex items-center space-x-2">
+            <div class="flex items-center bg-white rounded-xl border border-slate-200 p-1 space-x-1 shadow-xs">
+              <button 
+                type="button"
+                @click="zoomOut" 
+                title="Zoom Out"
+                class="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+              >
+                <ZoomOut class="w-4 h-4" />
+              </button>
+              <span class="text-xs font-mono font-semibold px-2 text-slate-600 min-w-[50px] text-center">{{ Math.round(mapZoom * 100) }}%</span>
+              <button 
+                type="button"
+                @click="zoomIn" 
+                title="Zoom In"
+                class="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+              >
+                <ZoomIn class="w-4 h-4" />
+              </button>
+              <button 
+                type="button"
+                @click="resetZoom" 
+                title="Reset Zoom"
+                class="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-slate-900 transition-colors text-xs font-semibold px-2 cursor-pointer"
+              >
+                Reset
+              </button>
+            </div>
+            <a 
+              :href="mapImageUrl" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              title="Open full size in new tab"
+              class="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors border border-slate-200 bg-white"
+            >
+              <Maximize2 class="w-4 h-4" />
+            </a>
+            <button 
+              type="button"
+              @click="showMapModal = false"
+              class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+            >
+              <X class="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <!-- Modal Body (Image Container) -->
+        <div class="relative flex-1 overflow-auto p-6 bg-slate-900/5 flex items-center justify-center min-h-[360px] max-h-[65vh]">
+          <!-- Previous Button -->
+          <button
+            v-if="allMaps.length > 1"
+            type="button"
+            @click="prevMap"
+            class="absolute left-4 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-white/90 hover:bg-white text-slate-700 hover:text-slate-900 shadow-lg border border-slate-200 transition-all z-10 cursor-pointer"
+            title="Previous Map"
+          >
+            <ChevronLeft class="w-5 h-5" />
+          </button>
+
+          <!-- Next Button -->
+          <button
+            v-if="allMaps.length > 1"
+            type="button"
+            @click="nextMap"
+            class="absolute right-4 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-white/90 hover:bg-white text-slate-700 hover:text-slate-900 shadow-lg border border-slate-200 transition-all z-10 cursor-pointer"
+            title="Next Map"
+          >
+            <ChevronRight class="w-5 h-5" />
+          </button>
+
+          <div 
+            class="transition-transform duration-200 origin-center max-w-full"
+            :style="{ transform: `scale(${mapZoom})` }"
+          >
+            <img 
+              :src="mapImageUrl" 
+              alt="2D Library Map" 
+              class="max-w-full h-auto rounded-xl shadow-md border border-slate-200 select-none object-contain"
+            />
+          </div>
+        </div>
+
+        <!-- Thumbnails Strip (if multiple maps) -->
+        <div v-if="allMaps.length > 1" class="px-6 py-2.5 bg-slate-100/90 border-t border-slate-200 flex items-center space-x-2 overflow-x-auto">
+          <span class="text-[11px] font-semibold text-slate-500 mr-1 flex-shrink-0">Maps ({{ allMaps.length }}):</span>
+          <button
+            v-for="(mUrl, idx) in allMaps"
+            :key="idx"
+            type="button"
+            @click="activeMapIndex = idx; resetZoom();"
+            :class="[
+              'relative w-12 h-12 rounded-lg border-2 overflow-hidden flex-shrink-0 transition-all cursor-pointer',
+              activeMapIndex === idx ? 'border-blue-600 ring-2 ring-blue-500/30 scale-105' : 'border-slate-300 opacity-60 hover:opacity-100'
+            ]"
+            :title="`View Map #${idx + 1}`"
+          >
+            <img :src="mUrl" class="w-full h-full object-cover" :alt="`Map ${idx + 1}`" />
+            <span class="absolute bottom-0 right-0 px-1 text-[8px] font-bold bg-slate-900/80 text-white rounded-tl">#{{ idx + 1 }}</span>
+          </button>
+        </div>
+
+        <!-- Modal Footer -->
+        <div class="px-6 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+          <span>Use zoom controls and arrows to view zones, desks, and layouts.</span>
+          <div class="flex items-center space-x-3">
+            <router-link
+              :to="`/student/libraries/${library.id}/seats`"
+              class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold transition-colors shadow-xs"
+            >
+              Go to Seat Booking
+            </router-link>
+            <button 
+              type="button"
+              @click="showMapModal = false"
+              class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl font-semibold transition-colors cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -348,8 +538,9 @@ import { studentAPI } from '@/shared/services/api';
 import { 
   MapPin, Clock, Users, CheckCircle, Wifi, Coffee, 
   Printer, BookOpen, Zap, Wind, Lock, Camera, 
-  AlertCircle, Phone, Mail, ChevronRight, Star,
-  RefreshCw, Trash2, ChevronDown
+  AlertCircle, Phone, Mail, ChevronRight, ChevronLeft, Star,
+  RefreshCw, Trash2, ChevronDown,
+  Map, Eye, ZoomIn, ZoomOut, Maximize2, X
 } from 'lucide-vue-next';
 import { useAuth } from '@/shared/composables/useAuth';
 import { useSwal } from '@/shared/composables/useSwal';
@@ -361,6 +552,76 @@ const { showSuccess, showError, showConfirm } = useSwal();
 
 const library = ref<any>(null);
 const loading = ref(true);
+
+const showMapModal = ref(false);
+const mapZoom = ref(1);
+const activeMapIndex = ref(0);
+
+const isSampleMap = computed(() => {
+  return false;
+});
+
+const allMaps = computed<string[]>(() => {
+  if (!library.value) return [];
+  let maps: string[] = [];
+  if (Array.isArray(library.value.library_map_urls) && library.value.library_map_urls.length > 0) {
+    maps = library.value.library_map_urls;
+  } else if (library.value.library_map_url) {
+    maps = [library.value.library_map_url];
+  } else if (library.value.library_map) {
+    try {
+      const decoded = JSON.parse(library.value.library_map);
+      if (Array.isArray(decoded) && decoded.length > 0) {
+        maps = decoded.map((m: string) => m.startsWith('http') ? m : '/storage/' + m.replace(/^\/?storage\/?/, ''));
+      } else if (typeof library.value.library_map === 'string' && library.value.library_map.trim()) {
+        maps = ['/storage/' + library.value.library_map.replace(/^\/?storage\/?/, '')];
+      }
+    } catch (e) {
+      if (typeof library.value.library_map === 'string' && library.value.library_map.trim()) {
+        maps = ['/storage/' + library.value.library_map.replace(/^\/?storage\/?/, '')];
+      }
+    }
+  }
+  return maps.filter((m: string) => typeof m === 'string' && m.trim().length > 0 && !m.includes('sample-library-map'));
+});
+
+const has2DMap = computed(() => {
+  return allMaps.value.length > 0;
+});
+
+const mapImageUrl = computed(() => {
+  return allMaps.value[activeMapIndex.value] || allMaps.value[0] || '';
+});
+
+const openMapModal = (index: number = 0) => {
+  activeMapIndex.value = Math.max(0, Math.min(index, allMaps.value.length - 1));
+  mapZoom.value = 1;
+  showMapModal.value = true;
+};
+
+const prevMap = () => {
+  if (allMaps.value.length <= 1) return;
+  activeMapIndex.value = (activeMapIndex.value - 1 + allMaps.value.length) % allMaps.value.length;
+  resetZoom();
+};
+
+const nextMap = () => {
+  if (allMaps.value.length <= 1) return;
+  activeMapIndex.value = (activeMapIndex.value + 1) % allMaps.value.length;
+  resetZoom();
+};
+
+const zoomIn = () => {
+  if (mapZoom.value < 3) mapZoom.value = Math.min(3, +(mapZoom.value + 0.25).toFixed(2));
+};
+
+const zoomOut = () => {
+  if (mapZoom.value > 0.5) mapZoom.value = Math.max(0.5, +(mapZoom.value - 0.25).toFixed(2));
+};
+
+const resetZoom = () => {
+  mapZoom.value = 1;
+};
 
 const reviews = ref<any[]>([]);
 const loadingReviews = ref(false);
@@ -612,7 +873,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

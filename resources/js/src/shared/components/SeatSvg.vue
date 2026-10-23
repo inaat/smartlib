@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <svg 
     viewBox="0 0 100 100" 
     :class="['w-full h-full transition-all duration-300 select-none', highlighted ? 'scale-105 filter drop-shadow-md' : '']" 

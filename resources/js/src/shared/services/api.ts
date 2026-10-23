@@ -716,6 +716,11 @@ export const librarianAPI = {
     return response.data;
   },
 
+  async toggleOverrideRequests(enabled?: boolean) {
+    const response = await api.post('/librarian/override-requests/toggle', { enabled });
+    return response.data;
+  },
+
 
   async getStudents(params?: any) {
     const response = await api.get('/librarian/students', { params });

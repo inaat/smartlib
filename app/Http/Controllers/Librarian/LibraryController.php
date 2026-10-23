@@ -76,6 +76,11 @@ class LibraryController extends Controller
         $specialFeatures = is_array($library->special_features) ? $library->special_features : [];
         $defaultSettings = [
             'allowOnlineBookings' => true,
+            'allowBookings' => true,
+            'requireApproval' => false,
+            'allowExtensions' => true,
+            'sendReminders' => true,
+            'allowOverrideRequests' => true,
             'autoCheckout' => true,
             'sendNotifications' => true,
             'maxBookingDuration' => 4,
@@ -91,6 +96,7 @@ class LibraryController extends Controller
         $response = [
             'id' => $library->id,
             'name' => $library->name ?? '',
+            'description' => $library->description ?? '',
             'address' => $library->address ?? '',
             'latitude' => $library->latitude,
             'longitude' => $library->longitude,
@@ -118,6 +124,10 @@ class LibraryController extends Controller
             'average_rating' => $library->average_rating,
             'photo' => $library->photo,
             'photo_url' => $library->photo_url,
+            'library_map' => $library->library_map,
+            'library_map_url' => $library->library_map_url,
+            'library_map_urls' => $library->library_map_urls,
+            'is_sample_map' => $library->is_sample_map,
         ];
 
         return response()->json($response);
@@ -199,16 +209,67 @@ class LibraryController extends Controller
             'table_capacity' => 'nullable|integer',
             'special_features' => 'nullable|array',
             'photo' => 'nullable|image|max:10240',
+            'library_map' => 'nullable',
+            'library_maps' => 'nullable|array',
+            'library_maps.*' => 'nullable|image|max:10240',
+            'existing_maps' => 'nullable',
         ]);
 
         if ($request->hasFile('photo')) {
             $validated['photo'] = $request->file('photo')->store('libraries', 'public');
         }
 
-        DB::transaction(function () use ($library, $validated, $request) {
+        $existingMaps = [];
+        if ($request->has('existing_maps')) {
+            $existing = $request->input('existing_maps');
+            if (is_string($existing)) {
+                $decoded = json_decode($existing, true);
+                $existingMaps = is_array($decoded) ? $decoded : [];
+            } elseif (is_array($existing)) {
+                $existingMaps = $existing;
+            }
+        } elseif ($library->library_map) {
+            $decoded = json_decode($library->library_map, true);
+            $existingMaps = is_array($decoded) ? $decoded : [$library->library_map];
+        }
+
+        // Clean and sanitize existing map paths
+        $cleanExisting = [];
+        foreach ($existingMaps as $em) {
+            if (!is_string($em) || empty(trim($em)) || str_contains($em, 'sample-library-map')) {
+                continue;
+            }
+            if (preg_match('#libraries/[A-Za-z0-9_\-\.]+#', $em, $match)) {
+                $cleanExisting[] = $match[0];
+            } elseif (filter_var($em, FILTER_VALIDATE_URL)) {
+                $cleanExisting[] = $em;
+            } else {
+                $cleanExisting[] = ltrim(preg_replace('/^\/?storage\/?/', '', $em), '/');
+            }
+        }
+        $existingMaps = array_values(array_unique(array_filter($cleanExisting)));
+
+        $uploadedMapPaths = [];
+        $filesToProcess = [];
+        if ($request->hasFile('library_maps')) {
+            $files = $request->file('library_maps');
+            $filesToProcess = is_array($files) ? $files : [$files];
+        } elseif ($request->hasFile('library_map')) {
+            $files = $request->file('library_map');
+            $filesToProcess = is_array($files) ? $files : [$files];
+        }
+
+        foreach ($filesToProcess as $file) {
+            if ($file && $file->isValid()) {
+                $uploadedMapPaths[] = $file->store('libraries', 'public');
+            }
+        }
+
+        DB::transaction(function () use ($library, $validated, $request, $existingMaps, $uploadedMapPaths) {
             // Update basic library info
             $updateData = [
                 'name' => $validated['name'] ?? $library->name,
+                'description' => array_key_exists('description', $validated) ? $validated['description'] : $library->description,
                 'address' => $validated['address'] ?? $library->address,
                 'latitude' => $validated['latitude'] ?? $library->latitude,
                 'longitude' => $validated['longitude'] ?? $library->longitude,
@@ -223,6 +284,11 @@ class LibraryController extends Controller
 
             if (isset($validated['photo'])) {
                 $updateData['photo'] = $validated['photo'];
+            }
+
+            if ($request->has('existing_maps') || !empty($uploadedMapPaths)) {
+                $combinedMaps = array_values(array_filter(array_merge($existingMaps, $uploadedMapPaths)));
+                $updateData['library_map'] = !empty($combinedMaps) ? json_encode($combinedMaps) : null;
             }
 
             $library->update($updateData);
@@ -329,8 +395,13 @@ class LibraryController extends Controller
                 'is_active' => $library->is_active,
                 'seat_layout_mode' => $library->seat_layout_mode,
                 'table_capacity' => $library->table_capacity,
+                'description' => $library->description,
                 'photo' => $library->photo,
                 'photo_url' => $library->photo_url,
+                'library_map' => $library->library_map,
+                'library_map_url' => $library->library_map_url,
+                'library_map_urls' => $library->library_map_urls,
+                'is_sample_map' => $library->is_sample_map,
             ]
         ]);
     }

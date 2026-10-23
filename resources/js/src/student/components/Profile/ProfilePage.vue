@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="space-y-6 pb-12 font-outfit text-left">
     <!-- Header Hero Profile Card -->
     <div class="bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden relative">
@@ -502,7 +502,7 @@ const formatDate = (date: string | undefined) => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

@@ -72,41 +72,40 @@ class SeatController extends Controller
                 // Find current active booking
                 $currentBooking = $seat->bookings()
                     ->whereNull('check_out_time')
-                    ->where(function($q) {
-                        $q->whereNotNull('check_in_time')
-                          ->orWhere('status', 'reserved');
-                    })
+                    ->whereIn('status', ['booked', 'checked_in'])
+                    ->latest('id')
                     ->with('user')
                     ->first();
 
-                $status = $seat->status;
+                $status = ($seat->status === 'maintenance' || $seat->is_maintenance) ? 'maintenance' : 'available';
                 $bookingData = null;
 
                 if ($currentBooking) {
                     $endTime = $currentBooking->extended_until ?? $currentBooking->scheduled_end_time;
                     $now = now();
                     
-                    if ($currentBooking->check_in_time && $endTime && $now->gt($endTime)) {
-                        if (\App\Models\SystemSetting::get('overstay_penalty_enabled', true)) {
-                            $overstayMinutes = $now->diffInMinutes($endTime, true);
-                            if ($overstayMinutes > 30) {
-                                $status = 'serious_overstay';
+                    if ($currentBooking->check_in_time || $currentBooking->status === 'checked_in') {
+                        if ($endTime && $now->gt($endTime)) {
+                            if (\App\Models\SystemSetting::get('overstay_penalty_enabled', true)) {
+                                $overstayMinutes = (int)$now->diffInMinutes($endTime, true);
+                                if ($overstayMinutes > 30) {
+                                    $status = 'serious_overstay';
+                                } else {
+                                    $status = 'overstay';
+                                }
                             } else {
-                                $status = 'overstay';
+                                $status = 'occupied';
                             }
                         } else {
-                            $status = 'occupied';
-                        }
-                    } elseif ($currentBooking->status === 'reserved') {
-                        $status = 'reserved';
-                    } elseif ($currentBooking->check_in_time) {
-                        $status = 'occupied';
-                        if ($endTime) {
-                            $remaining = $now->diffInMinutes($endTime, false);
+                            $remaining = $endTime ? (int)$now->diffInMinutes($endTime, false) : 0;
                             if ($remaining > 0 && $remaining <= 10) {
                                 $status = 'free_soon';
+                            } else {
+                                $status = 'occupied';
                             }
                         }
+                    } elseif ($currentBooking->status === 'booked') {
+                        $status = 'reserved';
                     }
 
                     $overstayMins = ($currentBooking->check_in_time && $endTime && $now->gt($endTime)) ? (int)$now->diffInMinutes($endTime, true) : 0;

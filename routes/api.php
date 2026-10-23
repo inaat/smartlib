@@ -103,23 +103,39 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/books/reservations', [StudentBook::class, 'getMyReservations'])->name('books.reservations');
         Route::post('/books/reservations/{id}/pick-up', [StudentBook::class, 'pickUpBook'])->name('books.reservations.pickup');
         Route::post('/books/reservations/{id}/return', [StudentBook::class, 'returnBook'])->name('books.reservations.return');
+        Route::delete('/books/reservations/{id}', [StudentBook::class, 'cancelReservation'])->name('books.reservations.cancel');
         
         // Book details and actions
         Route::get('/books/{book}', [StudentBook::class, 'show'])->name('books.show');
         Route::post('/books/{book}/reserve', [StudentBook::class, 'reserve'])->name('books.reserve');
+        Route::post('/books/{book}/favorite', [StudentBook::class, 'toggleFavorite'])->name('books.favorite');
 
         // Events
         Route::get('/events', [StudentEvent::class, 'index'])->name('events.index');
         Route::get('/events/{event}', [StudentEvent::class, 'show'])->name('events.show');
         Route::post('/events/{event}/register', [StudentEvent::class, 'register'])->name('events.register');
 
-        // Loyalty
+        // Profile
+        Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
+        Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+        Route::post('/profile', [ProfileController::class, 'update'])->name('profile.update.post');
         Route::get('/profile/loyalty-transactions', [ProfileController::class, 'loyaltyTransactions'])->name('profile.loyalty');
+
+        // Notifications
+        Route::get('/notifications', [ProfileController::class, 'notifications'])->name('notifications');
+        Route::post('/notifications/read-all', [ProfileController::class, 'markAllNotificationsRead'])->name('notifications.read-all');
+        Route::post('/notifications/clear-all', [ProfileController::class, 'clearAllNotifications'])->name('notifications.clear-all');
+        Route::post('/notifications/{notification}/read', [ProfileController::class, 'markNotificationRead'])->name('notifications.read');
+        Route::delete('/notifications/{notification}', [ProfileController::class, 'destroyNotification'])->name('notifications.destroy');
+        Route::delete('/notifications', [ProfileController::class, 'clearAllNotifications'])->name('notifications.clear-all-delete');
 
         // Subscriptions
         Route::get('/subscription-plans', [\App\Http\Controllers\Student\SubscriptionController::class, 'index'])->name('subscription-plans.index');
+        Route::get('/subscription/plans', [\App\Http\Controllers\Student\SubscriptionController::class, 'index'])->name('subscription.plans.index');
         Route::get('/subscriptions/history', [\App\Http\Controllers\Student\SubscriptionController::class, 'history'])->name('subscriptions.history');
+        Route::get('/subscription/history', [\App\Http\Controllers\Student\SubscriptionController::class, 'history'])->name('subscription.history');
         Route::post('/subscriptions', [\App\Http\Controllers\Student\SubscriptionController::class, 'store'])->name('subscriptions.store');
+        Route::post('/subscription/subscribe', [\App\Http\Controllers\Student\SubscriptionController::class, 'store'])->name('subscription.subscribe');
         Route::post('/subscriptions/{subscription}/cancel', [\App\Http\Controllers\Student\SubscriptionController::class, 'cancel'])->name('subscriptions.cancel');
 
         // Analytics
@@ -136,11 +152,27 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/attendance', [\App\Http\Controllers\Student\AttendanceController::class, 'index'])->name('attendance.index');
         Route::get('/attendance/stats', [\App\Http\Controllers\Student\AttendanceController::class, 'stats'])->name('attendance.stats');
         Route::get('/attendance/calendar', [\App\Http\Controllers\Student\AttendanceController::class, 'calendar'])->name('attendance.calendar');
-
+         
         // Reviews
         Route::get('/libraries/{library}/reviews', [\App\Http\Controllers\Student\ReviewController::class, 'index'])->name('libraries.reviews.index');
         Route::post('/libraries/{library}/reviews', [\App\Http\Controllers\Student\ReviewController::class, 'store'])->name('libraries.reviews.store');
         Route::delete('/reviews/{review}', [\App\Http\Controllers\Student\ReviewController::class, 'destroy'])->name('reviews.destroy');
+       
+        // AI CA Tutor Module
+        Route::prefix('ai')->group(function () {
+            Route::get('/usage', [\App\Http\Controllers\Student\AiTutorController::class, 'usage'])->name('ai.usage');
+            Route::get('/conversations', [\App\Http\Controllers\Student\AiTutorController::class, 'conversations'])->name('ai.conversations.index');
+            Route::get('/conversations/{id}', [\App\Http\Controllers\Student\AiTutorController::class, 'showConversation'])->name('ai.conversations.show');
+            Route::delete('/conversations/{id}', [\App\Http\Controllers\Student\AiTutorController::class, 'deleteConversation'])->name('ai.conversations.destroy');
+            Route::post('/chat', [\App\Http\Controllers\Student\AiTutorController::class, 'chat'])->name('ai.chat');
+            Route::post('/teach/start', [\App\Http\Controllers\Student\AiTutorController::class, 'startTeachSession'])->name('ai.teach.start');
+            Route::post('/teach/respond', [\App\Http\Controllers\Student\AiTutorController::class, 'respondTeachSession'])->name('ai.teach.respond');
+            Route::post('/question/scan', [\App\Http\Controllers\Student\AiTutorController::class, 'scanQuestion'])->name('ai.question.scan');
+            Route::post('/document/upload', [\App\Http\Controllers\Student\AiTutorController::class, 'uploadDocument'])->name('ai.document.upload');
+            Route::get('/learning-profile', [\App\Http\Controllers\Student\AiTutorController::class, 'learningProfile'])->name('ai.learning-profile');
+            Route::get('/continue-learning', [\App\Http\Controllers\Student\AiTutorController::class, 'continueLearning'])->name('ai.continue-learning');
+            Route::post('/feedback', [\App\Http\Controllers\Student\AiTutorController::class, 'feedback'])->name('ai.feedback');
+        });
     });
 
     // Common Profile & Notification Routes (Accessible by all authenticated users)
@@ -376,6 +408,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Library Info
         Route::get('/library', [LibrarianLibrary::class, 'show'])->name('library.show');
         Route::put('/library', [LibrarianLibrary::class, 'update'])->name('library.update');
+        Route::post('/library', [LibrarianLibrary::class, 'update'])->name('library.update.post');
 
         // Bookings
         Route::get('/bookings', [LibrarianBooking::class, 'index'])->name('bookings.index');
@@ -384,6 +417,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/bookings/{id}/check-out', [LibrarianBooking::class, 'checkOut'])->name('bookings.checkout');
         Route::post('/bookings/{id}/cancel', [LibrarianBooking::class, 'cancel'])->name('bookings.cancel');
         Route::get('/override-requests', [LibrarianBooking::class, 'getOverrideRequests'])->name('override-requests.index');
+        Route::post('/override-requests/toggle', [LibrarianBooking::class, 'toggleOverrideRequests'])->name('override-requests.toggle');
         Route::post('/override-requests/{id}/approve', [LibrarianBooking::class, 'approveOverrideRequest'])->name('override-requests.approve');
         Route::post('/override-requests/{id}/reject', [LibrarianBooking::class, 'rejectOverrideRequest'])->name('override-requests.reject');
 

@@ -58,6 +58,8 @@ class BookController extends Controller
             'category' => 'required|string',
             'library_id' => 'nullable|integer',
             'location' => 'nullable|string',
+            'quantity' => 'nullable|integer|min:1',
+            'copies_total' => 'nullable|integer|min:1',
             'pdf_file' => 'required_if:type,digital|nullable|file|max:51200',
             'access_level' => 'nullable|in:free,premium,premium_plus',
             'subscription_required' => 'nullable|boolean',
@@ -89,8 +91,10 @@ class BookController extends Controller
         if ($validated['type'] === 'physical') {
             $bookData['library_id'] = array_key_exists('library_id', $validated) ? $validated['library_id'] : ($library ? $library->id : null);
             $bookData['location'] = $validated['location'] ?? null;
-            $bookData['copies_total'] = 1;
-            $bookData['copies_available'] = 1;
+            $copiesTotal = (int)($validated['quantity'] ?? $validated['copies_total'] ?? 1);
+            $bookData['copies_total'] = $copiesTotal;
+            $bookData['copies_available'] = $copiesTotal;
+            $bookData['availability'] = 'available';
         } else {
             // Digital book
             $bookData['library_id'] = $validated['library_id'] ?? ($library ? $library->id : null);
@@ -113,13 +117,14 @@ class BookController extends Controller
         }
 
         $book = Book::create($bookData);
+        $book->syncAvailability();
 
         // Return JSON for API requests
         if ($request->expectsJson() || $request->is('api/*')) {
             return response()->json([
                 'success' => true,
                 'message' => 'Book created successfully',
-                'data' => $book
+                'data' => $book->fresh()
             ], 201);
         }
 
@@ -177,6 +182,8 @@ class BookController extends Controller
             'category' => 'required|string',
             'library_id' => 'nullable|integer',
             'location' => 'nullable|string',
+            'quantity' => 'nullable|integer|min:1',
+            'copies_total' => 'nullable|integer|min:1',
             'pdf_file' => 'nullable|file|max:51200',
             'access_level' => 'nullable|in:free,premium,premium_plus',
             'subscription_required' => 'nullable|boolean',
@@ -208,6 +215,9 @@ class BookController extends Controller
         if ($validated['type'] === 'physical') {
             $bookData['library_id'] = array_key_exists('library_id', $validated) ? $validated['library_id'] : $book->library_id;
             $bookData['location'] = $validated['location'] ?? $book->location;
+            if (isset($validated['quantity']) || isset($validated['copies_total'])) {
+                $bookData['copies_total'] = (int)($validated['quantity'] ?? $validated['copies_total']);
+            }
         } else {
             // Digital book
             $bookData['library_id'] = array_key_exists('library_id', $validated) ? $validated['library_id'] : ($book->library_id ?? $user->library_id);
@@ -230,6 +240,7 @@ class BookController extends Controller
         }
 
         $book->update($bookData);
+        $book->syncAvailability();
 
         // Return JSON for API requests
         if ($request->expectsJson() || $request->is('api/*')) {

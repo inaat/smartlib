@@ -1,0 +1,23 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
+
+.font-outfit[data-v-a103d76a] {
+  font-family: 'Outfit', sans-serif;
+}
+.hover-lift[data-v-a103d76a] {
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.hover-lift[data-v-a103d76a]:hover {
+  transform: translateY(-4px);
+}
+.active\:scale-98[data-v-a103d76a]:active {
+  transform: scale(0.98);
+}
+.bg-blue-600[data-v-a103d76a] {
+  background-color: #2563eb;
+}
+.bg-blue-600[data-v-a103d76a]:hover {
+  background-color: #1d4ed8;
+}
+.text-slate-600[data-v-a103d76a] {
+  color: #475569;
+}

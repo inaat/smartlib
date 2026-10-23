@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div v-if="isPlanExpired" class="bg-red-600 text-white px-4 sm:px-6 py-2 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left animate-pulse z-50 relative">
     <div class="flex items-center space-x-2">
       <AlertTriangle class="w-4 h-4 flex-shrink-0" />
@@ -307,7 +307,7 @@ const getProfilePictureUrl = (path: string) => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

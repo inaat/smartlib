@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="space-y-6">
     <!-- Top Action Header with TimeFrameSelector -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-end gap-3 font-outfit">
@@ -413,7 +413,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

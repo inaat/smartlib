@@ -86,12 +86,16 @@ class ScheduledReportController extends Controller
     {
         $library = $scheduledReport->library;
         $user = $scheduledReport->user;
+        $superAdmin = Auth::user();
 
-        $generated = LibrarianScheduledController::generateReportFile($scheduledReport, $library, $user);
-        $scheduledReport->update(['last_generated_at' => now()]);
+        $generated = LibrarianScheduledController::generateReportFile($scheduledReport, $library, $user, $superAdmin);
+        $scheduledReport->update([
+            'last_generated_at' => now(),
+            'next_run_at' => $scheduledReport->calculateNextRunAt(now()),
+        ]);
 
         return response()->json([
-            'message' => 'Report generated and scheduled for delivery.',
+            'message' => 'Report generated and emailed to Super Admin successfully.',
             'generated' => $generated,
         ]);
     }
@@ -99,9 +103,13 @@ class ScheduledReportController extends Controller
     public function downloadReport(GeneratedReport $generatedReport)
     {
         if ($generatedReport->file_path && Storage::disk('public')->exists($generatedReport->file_path)) {
-            return Storage::disk('public')->download($generatedReport->file_path, basename($generatedReport->file_path));
+            $path = Storage::disk('public')->path($generatedReport->file_path);
+            $mime = $generatedReport->format === 'pdf' ? 'application/pdf' : 'text/csv';
+            return response()->download($path, basename($generatedReport->file_path), [
+                'Content-Type' => $mime,
+            ]);
         }
 
-        return LibrarianScheduledController::streamCsvReport($generatedReport);
+        return response()->json(['error' => 'Report file not found.'], 404);
     }
 }

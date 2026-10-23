@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden font-outfit">
     <!-- Google Map Div -->
     <div id="libraries-map" class="h-[420px] bg-slate-100 relative"></div>
@@ -273,7 +273,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 .font-outfit {
   font-family: 'Outfit', sans-serif;
 }

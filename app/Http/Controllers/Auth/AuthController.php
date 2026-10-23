@@ -18,16 +18,22 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         $request->validate([
-            'email' => 'required|email',
+            'email' => 'required_without:login|nullable|string',
+            'login' => 'required_without:email|nullable|string',
             'password' => 'required|string',
             'remember' => 'boolean',
         ]);
 
-        $user = User::where('email', $request->email)->first();
+        $loginInput = $request->input('login', $request->input('email'));
+
+        $user = User::where('email', $loginInput)
+            ->orWhere('crn', $loginInput)
+            ->orWhere('phone', $loginInput)
+            ->first();
 
         if (!$user) {
             throw ValidationException::withMessages([
-                'email' => ['Invalid email'],
+                'email' => ['Invalid credentials. Account not found.'],
             ]);
         }
 

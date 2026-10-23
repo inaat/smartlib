@@ -107,9 +107,9 @@
 
             <!-- Library Photo -->
             <div>
-              <label class="block text-[10px] font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Library Photo</label>
-              <div class="flex items-center space-x-4">
-                <div class="w-14 h-14 rounded-xl border border-gray-200 bg-slate-50 overflow-hidden flex items-center justify-center flex-shrink-0">
+              <label class="block text-[10px] font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Library Cover Photo</label>
+              <div class="flex items-center space-x-4 p-3 bg-slate-50/70 border border-gray-200/80 rounded-xl">
+                <div class="w-14 h-14 rounded-xl border border-gray-200 bg-white overflow-hidden flex items-center justify-center flex-shrink-0 shadow-xs">
                   <img
                     v-if="photoPreview || libraryData.photo_url"
                     :src="photoPreview || libraryData.photo_url || undefined"
@@ -118,13 +118,162 @@
                   />
                   <Building2 v-else class="w-6 h-6 text-slate-300" />
                 </div>
-                <input
-                  type="file"
-                  @change="handlePhotoUpload"
-                  accept="image/*"
-                  class="flex-1 text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer"
-                />
+                <div class="flex-1 min-w-0">
+                  <input
+                    type="file"
+                    @change="handlePhotoUpload"
+                    accept="image/*"
+                    class="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer"
+                  />
+                  <p class="text-[10px] text-slate-400 mt-1">Recommended: 16:9 banner or exterior photo</p>
+                </div>
               </div>
+            </div>
+
+            <!-- Library 2D Map Upload -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Library Map</label>
+                <button
+                  v-if="allDisplayMaps.length > 0"
+                  type="button"
+                  @click="open2DMapModal(0)"
+                  class="text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 flex items-center space-x-1 cursor-pointer transition-colors"
+                >
+                  <Eye class="w-3.5 h-3.5" />
+                  <span>View Map</span>
+                </button>
+              </div>
+
+              <!-- Multi-Map Container -->
+              <div class="p-3 bg-slate-50/70 border border-gray-200/80 rounded-xl space-y-3">
+                <!-- If no custom maps uploaded yet -->
+                <div v-if="customMapsCount === 0" class="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                  <div 
+                    class="w-14 h-14 rounded-xl border border-dashed border-slate-300 bg-slate-100/70 flex items-center justify-center flex-shrink-0"
+                  >
+                    <Map class="w-6 h-6 text-slate-400" />
+                  </div>
+                  <div class="flex-1 min-w-0 text-left">
+                    <p class="text-xs font-semibold text-slate-700">No Library Map Uploaded</p>
+                    <p class="text-[10px] text-slate-400 mt-0.5">Upload pictures of your library floor layout or seating zones. If none is uploaded, students will not see a map card.</p>
+                    <label class="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold cursor-pointer shadow-2xs transition-colors">
+                      <Upload class="w-3.5 h-3.5" />
+                      <span>Upload Map(s)</span>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*"
+                        @change="handleMultipleMapUpload"
+                        class="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <!-- If custom maps exist (saved or newly selected): Show thumbnails grid + Add more -->
+                <div v-else class="space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold text-slate-600">
+                      {{ customMapsCount }} {{ customMapsCount === 1 ? 'Floor Map' : 'Floor Maps' }} Uploaded
+                    </span>
+                    <label class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 hover:text-emerald-700 cursor-pointer">
+                      <Plus class="w-3.5 h-3.5" />
+                      <span>Add More Maps</span>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*"
+                        @change="handleMultipleMapUpload"
+                        class="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  <!-- Thumbnails Grid -->
+                  <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
+                    <!-- Existing Server Maps -->
+                    <div
+                      v-for="(url, idx) in existingMapUrls"
+                      :key="'exist-' + idx"
+                      class="relative group aspect-square rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs"
+                    >
+                      <img
+                        :src="url"
+                        class="w-full h-full object-cover group-hover:scale-105 transition-transform cursor-pointer"
+                        @click="open2DMapModal(idx)"
+                        title="Click to view full map"
+                        alt="Map thumbnail"
+                      />
+                      <span class="absolute top-1 left-1 px-1.5 py-0.5 bg-slate-900/75 text-white text-[9px] font-bold rounded">
+                        #{{ idx + 1 }}
+                      </span>
+                      <button
+                        type="button"
+                        @click.stop="removeExistingMap(idx)"
+                        class="absolute top-1 right-1 p-1 bg-red-600 hover:bg-red-700 text-white rounded-md shadow-xs opacity-90 group-hover:opacity-100 transition-opacity cursor-pointer"
+                        title="Delete this map"
+                      >
+                        <Trash2 class="w-3 h-3" />
+                      </button>
+                    </div>
+
+                    <!-- Newly Selected Maps -->
+                    <div
+                      v-for="(item, idx) in newMapFiles"
+                      :key="item.id"
+                      class="relative group aspect-square rounded-xl border-2 border-dashed border-emerald-400 bg-emerald-50/30 overflow-hidden shadow-2xs"
+                    >
+                      <img
+                        :src="item.preview"
+                        class="w-full h-full object-cover group-hover:scale-105 transition-transform cursor-pointer"
+                        @click="open2DMapModal(existingMapUrls.length + idx)"
+                        title="Click to view new map"
+                        alt="New map preview"
+                      />
+                      <span class="absolute top-1 left-1 px-1.5 py-0.5 bg-emerald-600 text-white text-[9px] font-bold rounded">
+                        New
+                      </span>
+                      <button
+                        type="button"
+                        @click.stop="removeNewMap(idx)"
+                        class="absolute top-1 right-1 p-1 bg-red-600 hover:bg-red-700 text-white rounded-md shadow-xs opacity-90 group-hover:opacity-100 transition-opacity cursor-pointer"
+                        title="Remove pending upload"
+                      >
+                        <X class="w-3 h-3" />
+                      </button>
+                    </div>
+
+                    <!-- Add More Slot -->
+                    <label
+                      class="aspect-square rounded-xl border-2 border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50/40 flex flex-col items-center justify-center cursor-pointer transition-all text-slate-400 hover:text-emerald-600"
+                      title="Upload 1, 2, 3 or more maps"
+                    >
+                      <Plus class="w-5 h-5 mb-0.5" />
+                      <span class="text-[10px] font-bold">+ Add</span>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*"
+                        @change="handleMultipleMapUpload"
+                        class="hidden"
+                      />
+                    </label>
+                  </div>
+                  <p class="text-[10px] text-slate-400">Select multiple pictures (Ground Floor, 1st Floor, etc.). Click Save Changes at top to save.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Library Description -->
+            <div class="md:col-span-2">
+              <label class="block text-[10px] font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Library Description</label>
+              <textarea
+                v-model="libraryData.description"
+                rows="3"
+                placeholder="Describe your library's spaces, quiet study zones, academic environment, and student amenities..."
+                class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 transition-all text-sm text-slate-700 font-medium bg-slate-50/50 resize-none"
+              ></textarea>
             </div>
 
             <!-- Contact Number -->
@@ -250,7 +399,7 @@
                 type="time"
                 class="px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 bg-slate-50/50 text-sm text-slate-700 font-medium"
               />
-              <span class="text-slate-300 font-medium text-xs">→</span>
+              <span class="text-slate-300 font-medium text-xs">â†’</span>
               <input
                 v-model="day.closeTime"
                 type="time"
@@ -566,7 +715,7 @@
                     <h4 class="text-sm font-bold text-slate-800 leading-snug">{{ review.user?.name || 'Anonymous Student' }}</h4>
                     <div class="flex items-center space-x-2 text-[10px] font-semibold text-slate-400 mt-0.5">
                       <span v-if="review.user?.crn" class="uppercase">CRN: {{ review.user.crn }}</span>
-                      <span v-if="review.user?.ca_level">• {{ review.user.ca_level }}</span>
+                      <span v-if="review.user?.ca_level">â€¢ {{ review.user.ca_level }}</span>
                     </div>
                   </div>
                 </div>
@@ -736,6 +885,150 @@
         </div>
       </div>
     </div>
+
+    <!-- 2D Map Viewer Modal -->
+    <Teleport to="body">
+      <div 
+        v-if="show2DMapModal && currentMapSrc" 
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200 font-outfit"
+        @click.self="show2DMapModal = false"
+      >
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+          <!-- Modal Header -->
+          <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/80">
+            <div class="flex items-center space-x-3">
+              <div class="p-2 bg-emerald-100 text-emerald-700 rounded-xl">
+                <Map class="w-5 h-5" />
+              </div>
+              <div class="text-left">
+                <div class="flex items-center space-x-2">
+                  <h3 class="text-base font-bold text-slate-800">Library Map</h3>
+                  <span 
+                    v-if="allDisplayMaps.length > 1"
+                    class="px-2 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800 rounded-md font-mono"
+                  >
+                    Map {{ activeMapIndex + 1 }} of {{ allDisplayMaps.length }}
+                  </span>
+                </div>
+                <p class="text-xs text-slate-500">{{ libraryData.name || 'Library Floor Layout' }}</p>
+              </div>
+            </div>
+            <div class="flex items-center space-x-2">
+              <div class="flex items-center bg-white rounded-xl border border-slate-200 p-1 space-x-1 shadow-xs">
+                <button 
+                  type="button"
+                  @click="zoomOut" 
+                  title="Zoom Out"
+                  class="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                >
+                  <ZoomOut class="w-4 h-4" />
+                </button>
+                <span class="text-xs font-mono font-semibold px-2 text-slate-600 min-w-[50px] text-center">{{ Math.round(mapZoom * 100) }}%</span>
+                <button 
+                  type="button"
+                  @click="zoomIn" 
+                  title="Zoom In"
+                  class="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                >
+                  <ZoomIn class="w-4 h-4" />
+                </button>
+                <button 
+                  type="button"
+                  @click="resetZoom" 
+                  title="Reset Zoom"
+                  class="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-slate-900 transition-colors text-xs font-semibold px-2 cursor-pointer"
+                >
+                  Reset
+                </button>
+              </div>
+              <a 
+                :href="currentMapSrc" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                title="Open full size in new tab"
+                class="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors border border-slate-200 bg-white"
+              >
+                <Maximize2 class="w-4 h-4" />
+              </a>
+              <button 
+                type="button"
+                @click="show2DMapModal = false"
+                class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              >
+                <X class="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+
+          <!-- Modal Body (Image Container) -->
+          <div class="relative flex-1 overflow-auto p-6 bg-slate-900/5 flex items-center justify-center min-h-[360px] max-h-[65vh]">
+            <!-- Previous Button -->
+            <button
+              v-if="allDisplayMaps.length > 1"
+              type="button"
+              @click="prevMap"
+              class="absolute left-4 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-white/90 hover:bg-white text-slate-700 hover:text-slate-900 shadow-lg border border-slate-200 transition-all z-10 cursor-pointer"
+              title="Previous Map"
+            >
+              <ChevronLeft class="w-5 h-5" />
+            </button>
+
+            <!-- Next Button -->
+            <button
+              v-if="allDisplayMaps.length > 1"
+              type="button"
+              @click="nextMap"
+              class="absolute right-4 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-white/90 hover:bg-white text-slate-700 hover:text-slate-900 shadow-lg border border-slate-200 transition-all z-10 cursor-pointer"
+              title="Next Map"
+            >
+              <ChevronRight class="w-5 h-5" />
+            </button>
+
+            <div 
+              class="transition-transform duration-200 origin-center max-w-full"
+              :style="{ transform: `scale(${mapZoom})` }"
+            >
+              <img 
+                :src="currentMapSrc" 
+                alt="Library 2D Map" 
+                class="max-w-full h-auto rounded-xl shadow-md border border-slate-200 select-none object-contain"
+              />
+            </div>
+          </div>
+
+          <!-- Thumbnails Strip (if multiple maps) -->
+          <div v-if="allDisplayMaps.length > 1" class="px-6 py-2.5 bg-slate-100/90 border-t border-slate-200 flex items-center space-x-2 overflow-x-auto">
+            <span class="text-[11px] font-semibold text-slate-500 mr-1 flex-shrink-0">Maps ({{ allDisplayMaps.length }}):</span>
+            <button
+              v-for="(item, idx) in allDisplayMaps"
+              :key="item.id"
+              type="button"
+              @click="activeMapIndex = idx; resetZoom();"
+              :class="[
+                'relative w-12 h-12 rounded-lg border-2 overflow-hidden flex-shrink-0 transition-all cursor-pointer',
+                activeMapIndex === idx ? 'border-emerald-600 ring-2 ring-emerald-500/30 scale-105' : 'border-slate-300 opacity-60 hover:opacity-100'
+              ]"
+              :title="item.title"
+            >
+              <img :src="item.url" class="w-full h-full object-cover" :alt="item.title" />
+              <span class="absolute bottom-0 right-0 px-1 text-[8px] font-bold bg-slate-900/80 text-white rounded-tl">#{{ idx + 1 }}</span>
+            </button>
+          </div>
+
+          <!-- Modal Footer -->
+          <div class="px-6 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span>2D layout map for desks, zones, and facilities.</span>
+            <button 
+              type="button"
+              @click="show2DMapModal = false"
+              class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl font-semibold transition-colors cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -768,7 +1061,16 @@ import {
   Star,
   MessageSquare,
   Search,
-  ChevronDown
+  ChevronDown,
+  Eye,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
+  Plus,
+  Upload
 } from 'lucide-vue-next';
 import { librarianAPI } from '@/shared/services/api';
 
@@ -781,6 +1083,7 @@ const activeTab = ref('basic');
 
 const libraryData = ref({
   name: '',
+  description: '',
   address: '',
   capacity: 0,
   total_seats: 0,
@@ -790,11 +1093,114 @@ const libraryData = ref({
   seat_layout_mode: 'individual',
   wifi_password: '',
   photo: null as string | null,
-  photo_url: null as string | null
+  photo_url: null as string | null,
+  library_map: null as string | null,
+  library_map_url: null as string | null,
+  library_map_urls: [] as string[],
+  is_sample_map: true
 });
 
 const selectedPhoto = ref<File | null>(null);
 const photoPreview = ref<string | null>(null);
+
+interface NewMapItem {
+  id: string;
+  file: File;
+  preview: string;
+}
+
+const existingMapUrls = ref<string[]>([]);
+const newMapFiles = ref<NewMapItem[]>([]);
+const show2DMapModal = ref(false);
+const mapZoom = ref(1);
+const activeMapIndex = ref(0);
+
+const customMapsCount = computed(() => {
+  return existingMapUrls.value.length + newMapFiles.value.length;
+});
+
+const allDisplayMaps = computed<Array<{ id: string; url: string; isNew: boolean; isSample: boolean; title: string }>>(() => {
+  const list: Array<{ id: string; url: string; isNew: boolean; isSample: boolean; title: string }> = [];
+  existingMapUrls.value.forEach((url, i) => {
+    list.push({
+      id: `exist-${i}`,
+      url,
+      isNew: false,
+      isSample: false,
+      title: `Map #${i + 1}`
+    });
+  });
+  newMapFiles.value.forEach((item, i) => {
+    list.push({
+      id: item.id,
+      url: item.preview,
+      isNew: true,
+      isSample: false,
+      title: `New Map #${i + 1}`
+    });
+  });
+  return list;
+});
+
+const currentActiveMap = computed(() => {
+  const list = allDisplayMaps.value;
+  if (!list.length) return null;
+  return list[activeMapIndex.value] || list[0];
+});
+
+const currentMapSrc = computed(() => {
+  return currentActiveMap.value ? currentActiveMap.value.url : null;
+});
+
+const handleMultipleMapUpload = (event: any) => {
+  const files: FileList | null = event.target.files;
+  if (!files || files.length === 0) return;
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    newMapFiles.value.push({
+      id: 'new-' + Math.random().toString(36).substr(2, 9),
+      file,
+      preview: URL.createObjectURL(file)
+    });
+  }
+  event.target.value = '';
+};
+
+const removeExistingMap = (index: number) => {
+  existingMapUrls.value.splice(index, 1);
+  if (activeMapIndex.value >= allDisplayMaps.value.length) {
+    activeMapIndex.value = Math.max(0, allDisplayMaps.value.length - 1);
+  }
+};
+
+const removeNewMap = (index: number) => {
+  const item = newMapFiles.value[index];
+  if (item && item.preview) {
+    URL.revokeObjectURL(item.preview);
+  }
+  newMapFiles.value.splice(index, 1);
+  if (activeMapIndex.value >= allDisplayMaps.value.length) {
+    activeMapIndex.value = Math.max(0, allDisplayMaps.value.length - 1);
+  }
+};
+
+const open2DMapModal = (index: number = 0) => {
+  activeMapIndex.value = Math.max(0, Math.min(index, allDisplayMaps.value.length - 1));
+  mapZoom.value = 1;
+  show2DMapModal.value = true;
+};
+
+const prevMap = () => {
+  if (allDisplayMaps.value.length <= 1) return;
+  activeMapIndex.value = (activeMapIndex.value - 1 + allDisplayMaps.value.length) % allDisplayMaps.value.length;
+  resetZoom();
+};
+
+const nextMap = () => {
+  if (allDisplayMaps.value.length <= 1) return;
+  activeMapIndex.value = (activeMapIndex.value + 1) % allDisplayMaps.value.length;
+  resetZoom();
+};
 
 const handlePhotoUpload = (event: any) => {
   const file = event.target.files[0];
@@ -802,6 +1208,18 @@ const handlePhotoUpload = (event: any) => {
     selectedPhoto.value = file;
     photoPreview.value = URL.createObjectURL(file);
   }
+};
+
+const zoomIn = () => {
+  if (mapZoom.value < 3) mapZoom.value = Math.min(3, +(mapZoom.value + 0.25).toFixed(2));
+};
+
+const zoomOut = () => {
+  if (mapZoom.value > 0.5) mapZoom.value = Math.max(0.5, +(mapZoom.value - 0.25).toFixed(2));
+};
+
+const resetZoom = () => {
+  mapZoom.value = 1;
 };
 
 const contactInfo = ref({
@@ -840,6 +1258,7 @@ const librarySettings = ref({
   requireApproval: false,
   allowExtensions: true,
   sendReminders: true,
+  allowOverrideRequests: true,
   maxBookingDuration: 4,
   advanceBookingDays: 7,
   minStudyMinutesForStreak: 0
@@ -854,11 +1273,12 @@ const tabs = [
   { value: 'reviews', label: 'Reviews & Ratings', icon: Star }
 ];
 
-const settingsConfig: { key: 'allowBookings' | 'requireApproval' | 'allowExtensions' | 'sendReminders'; label: string; description: string }[] = [
+const settingsConfig: { key: 'allowBookings' | 'requireApproval' | 'allowExtensions' | 'sendReminders' | 'allowOverrideRequests'; label: string; description: string }[] = [
   { key: 'allowBookings', label: 'Allow Bookings', description: 'Enable students to book seats' },
   { key: 'requireApproval', label: 'Require Approval', description: 'Bookings need librarian approval' },
   { key: 'allowExtensions', label: 'Allow Extensions', description: 'Students can extend their bookings' },
-  { key: 'sendReminders', label: 'Send Reminders', description: 'Send booking reminder notifications' }
+  { key: 'sendReminders', label: 'Send Reminders', description: 'Send booking reminder notifications' },
+  { key: 'allowOverrideRequests', label: 'Allow Override Requests', description: 'Enable students to request seat overrides when their level does not match' }
 ];
 
 const occupancyRate = computed(() => {
@@ -1111,18 +1531,52 @@ const fetchLibraryInfo = async () => {
     const data = await librarianAPI.getLibraryInfo();
 
     libraryData.value = {
-        name: data.name,
-        address: data.address,
-        capacity: data.capacity,
-        total_seats: data.total_seats,
-        current_occupancy: data.current_occupancy,
+        name: data.name || '',
+        description: data.description || '',
+        address: data.address || '',
+        capacity: data.capacity || 0,
+        total_seats: data.total_seats || 0,
+        current_occupancy: data.current_occupancy || 0,
         latitude: data.latitude,
         longitude: data.longitude,
         seat_layout_mode: data.seat_layout_mode || 'individual',
         wifi_password: data.wifi_password || '',
         photo: data.photo,
-        photo_url: data.photo_url
+        photo_url: data.photo_url,
+        library_map: data.library_map || null,
+        library_map_url: data.library_map_url || null,
+        library_map_urls: data.library_map_urls || [],
+        is_sample_map: !!data.is_sample_map
     };
+
+    if (data.is_sample_map) {
+      existingMapUrls.value = [];
+    } else if (Array.isArray(data.library_map_urls) && data.library_map_urls.length > 0) {
+      existingMapUrls.value = data.library_map_urls.filter((u: string) => !u.includes('sample-library-map'));
+    } else if (data.library_map) {
+      try {
+        const decoded = JSON.parse(data.library_map);
+        if (Array.isArray(decoded)) {
+          existingMapUrls.value = decoded
+            .filter((p: string) => !p.includes('sample-library-map'))
+            .map((p: string) => p.startsWith('http') ? p : '/storage/' + p.replace(/^\/?storage\/?/, ''));
+        } else if (!data.library_map.includes('sample-library-map')) {
+          existingMapUrls.value = ['/storage/' + data.library_map.replace(/^\/?storage\/?/, '')];
+        } else {
+          existingMapUrls.value = [];
+        }
+      } catch (e) {
+        if (!data.library_map.includes('sample-library-map')) {
+          existingMapUrls.value = ['/storage/' + data.library_map.replace(/^\/?storage\/?/, '')];
+        } else {
+          existingMapUrls.value = [];
+        }
+      }
+    } else {
+      existingMapUrls.value = [];
+    }
+
+    newMapFiles.value = [];
 
     if (data.contact_info) {
         contactInfo.value = { ...contactInfo.value, ...data.contact_info };
@@ -1163,6 +1617,7 @@ const saveChanges = async () => {
 
     const formData = new FormData();
     formData.append('name', libraryData.value.name);
+    formData.append('description', libraryData.value.description || '');
     formData.append('address', libraryData.value.address);
     formData.append('capacity', libraryData.value.capacity.toString());
     if (libraryData.value.latitude) formData.append('latitude', libraryData.value.latitude.toString());
@@ -1185,11 +1640,24 @@ const saveChanges = async () => {
       formData.append('photo', selectedPhoto.value);
     }
 
+    // Retained server maps
+    formData.append('existing_maps', JSON.stringify(existingMapUrls.value));
+
+    // Newly added maps
+    newMapFiles.value.forEach(item => {
+      formData.append('library_maps[]', item.file);
+    });
+
+    if (newMapFiles.value.length === 1 && existingMapUrls.value.length === 0) {
+      formData.append('library_map', newMapFiles.value[0].file);
+    }
+
     await librarianAPI.updateLibraryInfo(formData);
     showSuccess('Saved!', 'Library information updated successfully');
 
     selectedPhoto.value = null;
     photoPreview.value = null;
+    newMapFiles.value = [];
 
     fetchLibraryInfo();
   } catch (error: any) {
@@ -1298,7 +1766,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

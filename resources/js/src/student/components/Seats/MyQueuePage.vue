@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="space-y-6 pb-12 font-outfit">
     <!-- Active Waitlist Section -->
     <div class="space-y-4">
@@ -76,8 +76,8 @@
                 <div v-if="entry.status === 'notified'" class="mt-3 p-3.5 bg-emerald-50/90 border border-emerald-200/80 text-emerald-900 text-xs rounded-2xl flex items-start space-x-2.5 shadow-2xs">
                   <Zap class="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5 animate-pulse" />
                   <div class="leading-relaxed font-medium">
-                    <span class="font-bold">You have 5 minutes to reserve this seat!</span>
-                    If you do not book within the 5-minute window, your spot will move to the next queued student.
+                    <span class="font-bold">You have {{ queueHoldMinutes }} minutes to reserve this seat!</span>
+                    If you do not book within the {{ queueHoldMinutes }}-minute window, your spot will move to the next queued student.
                   </div>
                 </div>
               </div>
@@ -126,16 +126,16 @@
         <div class="w-9 h-9 bg-amber-100/80 text-amber-600 rounded-xl flex items-center justify-center mb-3">
           <Clock class="w-4.5 h-4.5" />
         </div>
-        <h4 class="font-bold text-amber-900 text-xs uppercase tracking-wide mb-1">5-Minute Claim Window</h4>
-        <p class="text-[11px] text-amber-800/80 leading-relaxed font-medium">When your queue turn arrives, you get an exclusive 5-minute window to reserve the seat.</p>
+        <h4 class="font-bold text-amber-900 text-xs uppercase tracking-wide mb-1">{{ queueHoldMinutes }}-Minute Claim Window</h4>
+        <p class="text-[11px] text-amber-800/80 leading-relaxed font-medium">When your queue turn arrives, you get an exclusive {{ queueHoldMinutes }}-minute window to reserve the seat.</p>
       </div>
 
       <div class="bg-emerald-50/50 p-5 rounded-2xl border border-emerald-100/60">
         <div class="w-9 h-9 bg-emerald-100/80 text-emerald-600 rounded-xl flex items-center justify-center mb-3">
           <Zap class="w-4.5 h-4.5" />
         </div>
-        <h4 class="font-bold text-emerald-900 text-xs uppercase tracking-wide mb-1">15-Minute Check-In</h4>
-        <p class="text-[11px] text-emerald-800/80 leading-relaxed font-medium">Once booked, you have 15 minutes to arrive at the library and scan the seat QR code.</p>
+        <h4 class="font-bold text-emerald-900 text-xs uppercase tracking-wide mb-1">{{ maxCheckinTimeMinutes }}-Minute Check-In</h4>
+        <p class="text-[11px] text-emerald-800/80 leading-relaxed font-medium">Once booked, you have {{ maxCheckinTimeMinutes }} minutes to arrive at the library and scan the seat QR code.</p>
       </div>
 
       <div class="bg-purple-50/50 p-5 rounded-2xl border border-purple-100/60">
@@ -155,9 +155,11 @@ import { useRouter } from 'vue-router';
 import { studentAPI } from '@/shared/services/api';
 import { Clock, MapPin, Zap, Armchair, ShieldCheck } from 'lucide-vue-next';
 import { useSwal } from '@/shared/composables/useSwal';
+import { useSettings } from '@/shared/composables/useSettings';
 
 const router = useRouter();
 const { showConfirm, showSuccess, showError } = useSwal();
+const { queueHoldMinutes, maxCheckinTimeMinutes, fetchPublicSettings } = useSettings();
 const loading = ref(true);
 const queueEntries = ref<any[]>([]);
 let timerInterval: any = null;
@@ -235,6 +237,7 @@ const handleCancel = async (id: number) => {
 };
 
 onMounted(() => {
+  fetchPublicSettings();
   fetchQueue();
   timerInterval = setInterval(updateTimers, 1000);
 });
@@ -247,7 +250,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

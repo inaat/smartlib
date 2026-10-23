@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="p-6 space-y-6 font-outfit text-slate-700">
     
     <!-- Top Action Bar & Filter -->
@@ -1093,7 +1093,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

@@ -4,11 +4,8 @@
     <div class="w-full lg:w-1/2 h-full flex flex-col justify-center items-center px-6 sm:px-10 lg:px-14 py-6 overflow-y-auto bg-white">
       <div class="w-full max-w-sm my-auto">
         <!-- Logo Header -->
-        <router-link to="/" class="inline-flex items-center space-x-2 mb-6 group">
-          <div class="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
-            <BookOpen class="h-4.5 w-4.5" />
-          </div>
-          <span class="text-lg font-bold text-slate-900 tracking-tight">{{ appName }}</span>
+        <router-link to="/" class="inline-block mb-6 group">
+          <img :src="smartlibLogo" alt="SmartLib" class="h-10 sm:h-12 w-auto object-contain transition-transform group-hover:scale-105" />
         </router-link>
 
         <!-- Welcome Title & Subtitle -->
@@ -224,8 +221,8 @@ import { ref, reactive, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuth } from '@/shared/composables/useAuth';
 import { useSettings } from '@/shared/composables/useSettings';
+import smartlibLogo from '@/assets/smartlib-logo.png';
 import {
-  BookOpen,
   Mail,
   Lock,
   Eye,

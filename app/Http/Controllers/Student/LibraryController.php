@@ -71,6 +71,10 @@ class LibraryController extends Controller
                 'address'         => $library->address,
                 'photo'           => $library->photo,
                 'photo_url'       => $library->photo_url,
+                'library_map'     => $library->library_map,
+                'library_map_url' => $library->library_map_url,
+                'library_map_urls' => $library->library_map_urls,
+                'is_sample_map'   => $library->is_sample_map,
                 'latitude'        => $library->latitude,
                 'longitude'       => $library->longitude,
                 'is_active'       => $library->is_active,
@@ -132,6 +136,10 @@ class LibraryController extends Controller
                 'address' => $library->address,
                 'photo' => $library->photo,
                 'photo_url' => $library->photo_url,
+                'library_map' => $library->library_map,
+                'library_map_url' => $library->library_map_url,
+                'library_map_urls' => $library->library_map_urls,
+                'is_sample_map' => $library->is_sample_map,
                 'latitude' => $library->latitude,
                 'longitude' => $library->longitude,
                 'contact_info' => $library->contact_info,
@@ -149,6 +157,9 @@ class LibraryController extends Controller
                 'seat_layout_mode' => $library->seat_layout_mode ?? 'individual',
                 'table_capacity' => $library->table_capacity ?? 4,
                 'average_rating' => $library->average_rating,
+                'override_requests_enabled' => (bool)($library->special_features['settings']['allowOverrideRequests'] ?? ($library->special_features['settings']['allow_override_requests'] ?? true)),
+            'allow_override_requests' => (bool)($library->special_features['settings']['allowOverrideRequests'] ?? ($library->special_features['settings']['allow_override_requests'] ?? true)),
+                'allow_override_requests' => (bool)($library->special_features['settings']['allowOverrideRequests'] ?? ($library->special_features['settings']['allow_override_requests'] ?? true)),
             ];
         });
 
@@ -194,6 +205,10 @@ class LibraryController extends Controller
             'address' => $library->address,
             'photo' => $library->photo,
             'photo_url' => $library->photo_url,
+            'library_map' => $library->library_map,
+            'library_map_url' => $library->library_map_url,
+            'library_map_urls' => $library->library_map_urls,
+            'is_sample_map' => $library->is_sample_map,
             'latitude' => $library->latitude,
             'longitude' => $library->longitude,
             'contact_info' => $library->contact_info,
@@ -217,6 +232,8 @@ class LibraryController extends Controller
             'seat_layout_mode' => $library->seat_layout_mode ?? 'individual',
             'table_capacity' => $library->table_capacity ?? 4,
             'average_rating' => $library->average_rating,
+            'override_requests_enabled' => (bool)($library->special_features['settings']['allowOverrideRequests'] ?? ($library->special_features['settings']['allow_override_requests'] ?? true)),
+            'allow_override_requests' => (bool)($library->special_features['settings']['allowOverrideRequests'] ?? ($library->special_features['settings']['allow_override_requests'] ?? true)),
         ];
 
         return response()->json($data);
@@ -310,12 +327,16 @@ class LibraryController extends Controller
         $tables = \App\Models\StudyTable::where('library_id', $library->id)->get();
 
         return response()->json([
+            'override_requests_enabled' => (bool)($library->special_features['settings']['allowOverrideRequests'] ?? ($library->special_features['settings']['allow_override_requests'] ?? true)),
+            'allow_override_requests' => (bool)($library->special_features['settings']['allowOverrideRequests'] ?? ($library->special_features['settings']['allow_override_requests'] ?? true)),
             'library' => [
                 'id' => $library->id,
                 'name' => $library->name,
                 'seat_layout_mode' => $library->seat_layout_mode ?? 'individual',
                 'table_capacity' => $library->table_capacity ?? 4,
                 'operating_days' => $formattedHours,
+                'override_requests_enabled' => (bool)($library->special_features['settings']['allowOverrideRequests'] ?? ($library->special_features['settings']['allow_override_requests'] ?? true)),
+            'allow_override_requests' => (bool)($library->special_features['settings']['allowOverrideRequests'] ?? ($library->special_features['settings']['allow_override_requests'] ?? true)),
             ],
             'floors' => $library->floors,
             'sections' => $library->seatSections,

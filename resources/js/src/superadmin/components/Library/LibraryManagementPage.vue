@@ -205,24 +205,83 @@
 
 
           <!-- Image Upload Selector -->
-          <div>
-            <label class="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wider">Library Cover Photo</label>
-            <div class="flex items-center space-x-4 mt-1">
-              <div class="w-12 h-12 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center flex-shrink-0">
-                <img 
-                  v-if="adminPhotoPreview || form.photo_url" 
-                  :src="adminPhotoPreview || form.photo_url" 
-                  class="w-full h-full object-cover" 
-                  alt="Library preview"
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wider">Library Cover Photo</label>
+              <div class="flex items-center space-x-3 mt-1 p-2 bg-slate-50 border border-slate-200 rounded-xl">
+                <div class="w-12 h-12 rounded-lg border border-slate-200 bg-white overflow-hidden flex items-center justify-center flex-shrink-0">
+                  <img 
+                    v-if="adminPhotoPreview || form.photo_url" 
+                    :src="adminPhotoPreview || form.photo_url" 
+                    class="w-full h-full object-cover" 
+                    alt="Library preview"
+                  />
+                  <Building2 v-else class="w-6 h-6 text-slate-400" />
+                </div>
+                <input
+                  type="file"
+                  @change="handlePhotoUpload"
+                  accept="image/*"
+                  class="w-full text-xs text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100 cursor-pointer"
                 />
-                <Building2 v-else class="w-6 h-6 text-slate-400" />
               </div>
-              <input
-                type="file"
-                @change="handlePhotoUpload"
-                accept="image/*"
-                class="w-full text-xs text-slate-505 file:mr-4 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-[11px] file:font-bold file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100 cursor-pointer"
-              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wider">Library Map</label>
+              <div class="mt-1 p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                <div class="flex items-center space-x-2 flex-wrap gap-2">
+                  <!-- Existing maps -->
+                  <div
+                    v-for="(url, idx) in adminExistingMaps"
+                    :key="'exist-' + idx"
+                    class="relative w-12 h-12 rounded-lg border border-slate-200 bg-white overflow-hidden flex-shrink-0"
+                  >
+                    <img :src="url" class="w-full h-full object-cover" alt="Map preview" />
+                    <button
+                      type="button"
+                      @click="adminExistingMaps.splice(idx, 1)"
+                      class="absolute top-0.5 right-0.5 p-0.5 bg-red-600 text-white rounded text-[9px] hover:bg-red-700 cursor-pointer"
+                      title="Remove"
+                    >
+                      <X class="w-2.5 h-2.5" />
+                    </button>
+                  </div>
+
+                  <!-- New previews -->
+                  <div
+                    v-for="(preview, idx) in adminMapPreviews"
+                    :key="'new-' + idx"
+                    class="relative w-12 h-12 rounded-lg border-2 border-dashed border-emerald-400 bg-white overflow-hidden flex-shrink-0"
+                  >
+                    <img :src="preview" class="w-full h-full object-cover" alt="New preview" />
+                    <button
+                      type="button"
+                      @click="removeAdminNewMap(idx)"
+                      class="absolute top-0.5 right-0.5 p-0.5 bg-red-600 text-white rounded text-[9px] hover:bg-red-700 cursor-pointer"
+                      title="Remove"
+                    >
+                      <X class="w-2.5 h-2.5" />
+                    </button>
+                  </div>
+
+                  <!-- Fallback placeholder if no maps -->
+                  <div
+                    v-if="adminExistingMaps.length === 0 && adminMapPreviews.length === 0"
+                    class="w-12 h-12 rounded-lg border border-slate-200 bg-white overflow-hidden flex items-center justify-center flex-shrink-0"
+                  >
+                    <Map class="w-6 h-6 text-slate-400" />
+                  </div>
+                </div>
+
+                <input
+                  type="file"
+                  multiple
+                  @change="handleMapUpload"
+                  accept="image/*"
+                  class="w-full text-xs text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
+                />
+              </div>
             </div>
           </div>
 
@@ -294,7 +353,8 @@ import {
   Trash2,
   ChevronRight,
   Search,
-  Star
+  Star,
+  Map
 } from 'lucide-vue-next';
 import { adminAPI } from '@/shared/services/api';
 import { useSwal } from '@/shared/composables/useSwal';
@@ -319,10 +379,15 @@ const form = ref({
   parking_available: true,
   is_active: true,
   photo: null as File | null,
-  photo_url: ''
+  photo_url: '',
+  library_map: null as File | null,
+  library_map_url: ''
 });
 
 const adminPhotoPreview = ref<string | null>(null);
+const adminExistingMaps = ref<string[]>([]);
+const adminMapFiles = ref<File[]>([]);
+const adminMapPreviews = ref<string[]>([]);
 
 const handlePhotoUpload = (event: any) => {
   const file = event.target.files[0];
@@ -330,6 +395,24 @@ const handlePhotoUpload = (event: any) => {
     form.value.photo = file;
     adminPhotoPreview.value = URL.createObjectURL(file);
   }
+};
+
+const handleMapUpload = (event: any) => {
+  const files: FileList | null = event.target.files;
+  if (!files || files.length === 0) return;
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    adminMapFiles.value.push(file);
+    adminMapPreviews.value.push(URL.createObjectURL(file));
+  }
+  event.target.value = '';
+};
+
+const removeAdminNewMap = (index: number) => {
+  const preview = adminMapPreviews.value[index];
+  if (preview) URL.revokeObjectURL(preview);
+  adminMapPreviews.value.splice(index, 1);
+  adminMapFiles.value.splice(index, 1);
 };
 
 const fetchLibraries = async () => {
@@ -372,6 +455,9 @@ const getProgressBarClass = (lib: any) => {
 const openCreateModal = () => {
   isEditing.value = false;
   adminPhotoPreview.value = null;
+  adminExistingMaps.value = [];
+  adminMapFiles.value = [];
+  adminMapPreviews.value = [];
   form.value = {
     id: null,
     name: '',
@@ -381,7 +467,9 @@ const openCreateModal = () => {
     parking_available: true,
     is_active: true,
     photo: null,
-    photo_url: ''
+    photo_url: '',
+    library_map: null,
+    library_map_url: ''
   };
   showModal.value = true;
 };
@@ -389,6 +477,28 @@ const openCreateModal = () => {
 const editLibrary = (library: any) => {
   isEditing.value = true;
   adminPhotoPreview.value = null;
+  adminMapFiles.value = [];
+  adminMapPreviews.value = [];
+
+  if (Array.isArray(library.library_map_urls) && library.library_map_urls.length > 0 && !library.is_sample_map) {
+    adminExistingMaps.value = [...library.library_map_urls.filter((u: string) => !u.includes('sample-library-map'))];
+  } else if (library.library_map && !library.is_sample_map) {
+    try {
+      const decoded = JSON.parse(library.library_map);
+      if (Array.isArray(decoded)) {
+        adminExistingMaps.value = decoded
+          .filter((p: string) => !p.includes('sample-library-map'))
+          .map((p: string) => p.startsWith('http') ? p : '/storage/' + p.replace(/^\/?storage\/?/, ''));
+      } else {
+        adminExistingMaps.value = ['/storage/' + library.library_map.replace(/^\/?storage\/?/, '')];
+      }
+    } catch (e) {
+      adminExistingMaps.value = ['/storage/' + library.library_map.replace(/^\/?storage\/?/, '')];
+    }
+  } else {
+    adminExistingMaps.value = [];
+  }
+
   form.value = {
     id: library.id,
     name: library.name,
@@ -398,7 +508,9 @@ const editLibrary = (library: any) => {
     parking_available: !!library.parking_available,
     is_active: !!library.is_active,
     photo: null,
-    photo_url: library.photo_url || (library.photo ? '/storage/' + library.photo : '')
+    photo_url: library.photo_url || (library.photo ? '/storage/' + library.photo : ''),
+    library_map: null,
+    library_map_url: library.library_map_url || (library.library_map ? '/storage/' + library.library_map : '')
   };
   showModal.value = true;
 };
@@ -414,6 +526,15 @@ const saveLibrary = async () => {
     formData.append('parking_available', form.value.parking_available ? '1' : '0');
     formData.append('is_active', form.value.is_active ? '1' : '0');
     if (form.value.photo) formData.append('photo', form.value.photo);
+
+    // Multiple maps support
+    formData.append('existing_maps', JSON.stringify(adminExistingMaps.value));
+    adminMapFiles.value.forEach(file => {
+      formData.append('library_maps[]', file);
+    });
+    if (adminMapFiles.value.length === 1 && adminExistingMaps.value.length === 0) {
+      formData.append('library_map', adminMapFiles.value[0]);
+    }
 
     if (isEditing.value && form.value.id) {
       await adminAPI.updateLibrary(form.value.id, formData);

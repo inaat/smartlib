@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="p-6 space-y-6 font-outfit">
     <!-- Header Controls -->
     <div class="flex justify-end items-center mb-6">
@@ -667,7 +667,7 @@ const getProfilePictureUrl = (path: string) => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

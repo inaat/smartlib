@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="p-6 space-y-6 font-outfit">
     <!-- Welcome Header Banner -->
     <div class="bg-gradient-to-r from-emerald-700 via-emerald-800 to-teal-900 rounded-2xl text-white px-6 py-5 shadow-sm relative overflow-hidden">
@@ -496,7 +496,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

@@ -95,7 +95,7 @@ class SystemSettingSeeder extends Seeder
             ],
             [
                 'key' => 'queue_hold_minutes',
-                'value' => '10',
+                'value' => '5',
                 'group' => 'booking',
                 'type' => 'number',
                 'label' => 'Queue Notification Hold (Minutes)',

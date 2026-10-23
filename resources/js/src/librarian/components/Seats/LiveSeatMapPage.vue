@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="p-4 md:p-6 lg:p-8 space-y-6 font-outfit min-h-screen bg-gray-50">
     
     <!-- Page Header with Live Indicator -->
@@ -586,6 +586,13 @@ const fetchData = async (silent = false) => {
       globalTableCapacity.value = libraryInfo.table_capacity;
     }
 
+    if (selectedSeat.value && seatsData) {
+      const updated = seatsData.find((s: any) => s.id === selectedSeat.value.id);
+      if (updated) {
+        selectedSeat.value = { ...selectedSeat.value, ...updated };
+      }
+    }
+
     lastRefreshTime.value = new Date();
   } catch (error) {
     console.error('Failed to load live seat map data:', error);
@@ -628,7 +635,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

@@ -52,7 +52,7 @@ class Book extends Model
         'renewal_limit' => 'integer',
     ];
 
-    protected $appends = ['cover_url'];
+    protected $appends = ['cover_url', 'active_reservations_count', 'computed_copies_available'];
 
     public function getCoverUrlAttribute()
     {
@@ -65,13 +65,49 @@ class Book extends Model
             return $this->cover;
         }
 
-        // If it already starts with /storage/, return as is
-        if (str_starts_with($this->cover, '/storage/')) {
-            return $this->cover;
+        $cleanPath = ltrim(preg_replace('/^\/?storage\/?/', '', $this->cover), '/');
+        return url('storage/' . $cleanPath);
+    }
+
+    public function getActiveReservationsCountAttribute()
+    {
+        return $this->reservations()
+            ->whereIn('status', ['pending', 'approved', 'collected', 'overdue'])
+            ->count();
+    }
+
+    public function getComputedCopiesAvailableAttribute()
+    {
+        if ($this->type === 'digital') {
+            return 999;
+        }
+        $total = max(1, (int)($this->copies_total ?: 1));
+        $active = $this->active_reservations_count;
+        return max(0, $total - $active);
+    }
+
+    public function syncAvailability()
+    {
+        if ($this->type === 'digital') {
+            $this->update([
+                'availability' => 'available',
+                'copies_total' => 0,
+                'copies_available' => 0,
+            ]);
+            return;
         }
 
-        // Otherwise, convert storage path to URL
-        return Storage::url($this->cover);
+        $total = max(1, (int)($this->copies_total ?: 1));
+        $active = $this->reservations()
+            ->whereIn('status', ['pending', 'approved', 'collected', 'overdue'])
+            ->count();
+        $available = max(0, $total - $active);
+
+        $this->update([
+            'copies_total' => $total,
+            'copies_available' => $available,
+            'availability' => $available > 0 ? 'available' : 'reserved',
+        ]);
     }
 
     public function library()

@@ -60,6 +60,10 @@ class LibraryController extends Controller
             'capacity' => 'sometimes|nullable|integer|min:1',
             'opening_hours' => 'nullable|string',
             'photo' => 'nullable|image|max:10240',
+            'library_map' => 'nullable',
+            'library_maps' => 'nullable|array',
+            'library_maps.*' => 'nullable|image|max:10240',
+            'existing_maps' => 'nullable',
             'facilities' => 'nullable|array',
             'wifi_password' => 'nullable|string',
             'parking_available' => 'nullable|boolean',
@@ -72,6 +76,54 @@ class LibraryController extends Controller
 
         if ($request->hasFile('photo')) {
             $validated['photo'] = $request->file('photo')->store('libraries', 'public');
+        }
+
+        $existingMaps = [];
+        if ($request->has('existing_maps')) {
+            $existing = $request->input('existing_maps');
+            if (is_string($existing)) {
+                $decoded = json_decode($existing, true);
+                $existingMaps = is_array($decoded) ? $decoded : [];
+            } elseif (is_array($existing)) {
+                $existingMaps = $existing;
+            }
+        } elseif (isset($library) && $library->library_map) {
+            $decoded = json_decode($library->library_map, true);
+            $existingMaps = is_array($decoded) ? $decoded : [$library->library_map];
+        }
+
+        $cleanExisting = [];
+        foreach ($existingMaps as $em) {
+            if (!is_string($em) || empty(trim($em)) || str_contains($em, 'sample-library-map')) {
+                continue;
+            }
+            if (preg_match('#libraries/[A-Za-z0-9_\-\.]+#', $em, $match)) {
+                $cleanExisting[] = $match[0];
+            } elseif (filter_var($em, FILTER_VALIDATE_URL)) {
+                $cleanExisting[] = $em;
+            } else {
+                $cleanExisting[] = ltrim(preg_replace('/^\/?storage\/?/', '', $em), '/');
+            }
+        }
+        $existingMaps = array_values(array_unique(array_filter($cleanExisting)));
+
+        $uploadedMapPaths = [];
+        $filesToProcess = [];
+        if ($request->hasFile('library_maps')) {
+            $files = $request->file('library_maps');
+            $filesToProcess = is_array($files) ? $files : [$files];
+        } elseif ($request->hasFile('library_map')) {
+            $files = $request->file('library_map');
+            $filesToProcess = is_array($files) ? $files : [$files];
+        }
+        foreach ($filesToProcess as $file) {
+            if ($file && $file->isValid()) {
+                $uploadedMapPaths[] = $file->store('libraries', 'public');
+            }
+        }
+        if ($request->has('existing_maps') || !empty($uploadedMapPaths)) {
+            $combinedMaps = array_values(array_filter(array_merge($existingMaps, $uploadedMapPaths)));
+            $validated['library_map'] = !empty($combinedMaps) ? json_encode($combinedMaps) : null;
         }
 
         if ($request->filled('phone')) {
@@ -118,6 +170,10 @@ class LibraryController extends Controller
             'capacity' => 'sometimes|nullable|integer|min:1',
             'opening_hours' => 'sometimes|string',
             'photo' => 'nullable|image|max:10240',
+            'library_map' => 'nullable',
+            'library_maps' => 'nullable|array',
+            'library_maps.*' => 'nullable|image|max:10240',
+            'existing_maps' => 'nullable',
             'facilities' => 'nullable|array',
             'wifi_password' => 'nullable|string',
             'parking_available' => 'nullable|boolean',
@@ -131,6 +187,54 @@ class LibraryController extends Controller
 
         if ($request->hasFile('photo')) {
             $validated['photo'] = $request->file('photo')->store('libraries', 'public');
+        }
+
+        $existingMaps = [];
+        if ($request->has('existing_maps')) {
+            $existing = $request->input('existing_maps');
+            if (is_string($existing)) {
+                $decoded = json_decode($existing, true);
+                $existingMaps = is_array($decoded) ? $decoded : [];
+            } elseif (is_array($existing)) {
+                $existingMaps = $existing;
+            }
+        } elseif (isset($library) && $library->library_map) {
+            $decoded = json_decode($library->library_map, true);
+            $existingMaps = is_array($decoded) ? $decoded : [$library->library_map];
+        }
+
+        $cleanExisting = [];
+        foreach ($existingMaps as $em) {
+            if (!is_string($em) || empty(trim($em)) || str_contains($em, 'sample-library-map')) {
+                continue;
+            }
+            if (preg_match('#libraries/[A-Za-z0-9_\-\.]+#', $em, $match)) {
+                $cleanExisting[] = $match[0];
+            } elseif (filter_var($em, FILTER_VALIDATE_URL)) {
+                $cleanExisting[] = $em;
+            } else {
+                $cleanExisting[] = ltrim(preg_replace('/^\/?storage\/?/', '', $em), '/');
+            }
+        }
+        $existingMaps = array_values(array_unique(array_filter($cleanExisting)));
+
+        $uploadedMapPaths = [];
+        $filesToProcess = [];
+        if ($request->hasFile('library_maps')) {
+            $files = $request->file('library_maps');
+            $filesToProcess = is_array($files) ? $files : [$files];
+        } elseif ($request->hasFile('library_map')) {
+            $files = $request->file('library_map');
+            $filesToProcess = is_array($files) ? $files : [$files];
+        }
+        foreach ($filesToProcess as $file) {
+            if ($file && $file->isValid()) {
+                $uploadedMapPaths[] = $file->store('libraries', 'public');
+            }
+        }
+        if ($request->has('existing_maps') || !empty($uploadedMapPaths)) {
+            $combinedMaps = array_values(array_filter(array_merge($existingMaps, $uploadedMapPaths)));
+            $validated['library_map'] = !empty($combinedMaps) ? json_encode($combinedMaps) : null;
         }
 
         if ($request->has('phone')) {

@@ -199,36 +199,17 @@ class BookingController extends Controller
             ], 403);
         }
 
-        $section = $seat->seatSection;
-
-        // Check gender restriction if section has one
-        if ($section) {
-            $secGender = $section->gender ? strtolower(trim($section->gender)) : 'mixed';
-            $secName = strtolower($section->name ?? '');
-            if (str_contains($secName, 'girls') || str_contains($secName, 'girl') || str_contains($secName, 'female') || str_contains($secName, 'women')) {
-                $secGender = 'female';
-            } elseif (str_contains($secName, 'boys') || str_contains($secName, 'boy') || str_contains($secName, 'male') || str_contains($secName, 'men')) {
-                $secGender = 'male';
-            }
-
-            if ($secGender !== 'mixed' && $secGender !== 'all') {
-                $userGender = $user->gender ? strtolower(trim($user->gender)) : 'male';
-                $isMaleSec = in_array($secGender, ['male', 'boys', 'boy', 'men']);
-                $isFemaleSec = in_array($secGender, ['female', 'girls', 'girl', 'women']);
-
-                $isMaleUser = in_array($userGender, ['male', 'boys', 'boy', 'men']);
-                $isFemaleUser = in_array($userGender, ['female', 'girls', 'girl', 'women']);
-
-                if (($isMaleSec && !$isMaleUser) || ($isFemaleSec && !$isFemaleUser)) {
-                    return response()->json([
-                        'message' => "This section is restricted to {$secGender} students only. Please ensure your profile gender is set correctly."
-                    ], 400);
-                }
-            }
+        // Strict gender restriction check on section and subsection
+        $genderCheck = $this->checkSeatGenderMismatch($seat, $user);
+        if ($genderCheck['mismatch']) {
+            return response()->json([
+                'message' => $genderCheck['message']
+            ], 400);
         }
 
         // Check academic level restriction if subsection or section has one
         $seat->loadMissing(['seatSubsection', 'seatSection']);
+        $section = $seat->seatSection;
         $requiredLevel = null;
         if ($seat->seatSubsection && $seat->seatSubsection->academic_level && $seat->seatSubsection->academic_level !== 'all') {
             $requiredLevel = $seat->seatSubsection->academic_level;
@@ -247,25 +228,12 @@ class BookingController extends Controller
 
             if (!$hasApprovedOverride) {
                 $userLevel = $user->ca_level;
-                $availableSeatsOfUserLevel = Seat::whereHas('floor', function ($fQ) use ($libraryId) {
-                        $fQ->where('library_id', $libraryId);
-                    })
-                    ->where('status', 'available')
-                    ->where(function ($q) use ($userLevel) {
-                        $q->whereHas('seatSubsection', function ($subQ) use ($userLevel) {
-                            $subQ->where('academic_level', $userLevel);
-                        })->orWhere(function ($secQ) use ($userLevel) {
-                            $secQ->whereDoesntHave('seatSubsection')
-                                ->whereHas('seatSection', function ($sQ) use ($userLevel) {
-                                    $sQ->where('academic_level', $userLevel);
-                                });
-                        });
-                    })->count();
+                $canOverride = !$genderCheck['mismatch'] && $this->isOverrideRequestEnabledForLibrary($libraryId);
 
                 return response()->json([
                     'message' => "This seat is restricted to {$requiredLevel} level students.",
                     'restricted' => true,
-                    'can_request_override' => true,
+                    'can_request_override' => $canOverride,
                     'user_level' => $userLevel,
                     'seat_level' => $requiredLevel
                 ], 403);
@@ -407,22 +375,9 @@ class BookingController extends Controller
             }
         }
 
-        // Check if seat is available
-        if ($seat->status !== 'available') {
-            return response()->json(['message' => 'Seat is not available'], 400);
-        }
-
-        // Check for overlapping bookings
-        $existingBooking = SeatBooking::where('seat_id', $seat->id)
-            ->where('status', '!=', 'cancelled')
-            ->where(function($query) use ($request) {
-                $query->whereBetween('booking_time', [$request->booking_time, $request->scheduled_end_time])
-                      ->orWhereBetween('scheduled_end_time', [$request->booking_time, $request->scheduled_end_time]);
-            })
-            ->first();
-
-        if ($existingBooking) {
-            return response()->json(['message' => 'Seat is already booked for this time'], 400);
+        // Check if seat is under maintenance
+        if ($seat->status === 'maintenance' || $seat->is_maintenance) {
+            return response()->json(['message' => 'This seat is currently under maintenance'], 400);
         }
 
         // Check if library is open on that day and within opening hours
@@ -440,6 +395,20 @@ class BookingController extends Controller
                 'booking_time' => $bookingTime->toDateTimeString(),
                 'scheduled_end_time' => $endTime->toDateTimeString(),
             ]);
+        }
+
+        // Check for overlapping active bookings (only active 'booked' or 'checked_in' bookings with null check_out_time block the seat)
+        $existingBooking = SeatBooking::where('seat_id', $seat->id)
+            ->whereIn('status', ['booked', 'checked_in'])
+            ->whereNull('check_out_time')
+            ->where(function($query) use ($bookingTime, $endTime) {
+                $query->where('booking_time', '<', $endTime)
+                      ->where('scheduled_end_time', '>', $bookingTime);
+            })
+            ->first();
+
+        if ($existingBooking) {
+            return response()->json(['message' => 'Seat is already booked for this time'], 400);
         }
 
         $dayOfWeek = $bookingTime->format('l'); // e.g., 'Monday', 'Tuesday'
@@ -531,7 +500,7 @@ class BookingController extends Controller
         Notification::send(
             $user->id,
             'booking',
-            'Seat Booked!',
+            'Seat Reserved!',
             "Your seat {$seat->seat_number} has been reserved. Don't forget to check in on time!",
             $booking
         );
@@ -572,62 +541,104 @@ class BookingController extends Controller
             ], 403);
         }
         
+        $scannedQr = $request->input('qrCode') ?? $request->input('qr_code') ?? '';
+
         if ($id === 'auto') {
-            $queueEntry = SmartQueue::where('user_id', $user->id)
-                ->whereIn('status', ['notified', 'waiting'])
-                ->orderBy('queue_position', 'asc')
-                ->first();
+            // 1. Check if user already has an active pending reservation ('booked')
+            $userBookings = SeatBooking::where('user_id', $user->id)
+                ->where('status', 'booked')
+                ->with('seat.library.floors')
+                ->orderBy('created_at', 'desc')
+                ->get();
 
-            if (!$queueEntry) {
-                return response()->json(['message' => 'No active seat notification found or you are not in queue.'], 404);
-            }
-
-            // If still waiting, check if they are first and the 10min window is open
-            if ($queueEntry->status === 'waiting') {
-                $firstInQueue = SmartQueue::where('seat_id', $queueEntry->seat_id)
-                    ->whereIn('status', ['waiting', 'notified'])
+            if ($userBookings->isNotEmpty()) {
+                $matchedBooking = null;
+                if (!empty($scannedQr)) {
+                    $scannedClean = trim($scannedQr);
+                    foreach ($userBookings as $ub) {
+                        $sQr = trim($ub->seat->qr_code ?? '');
+                        $sNum = trim($ub->seat->seat_number ?? '');
+                        if ($scannedClean === $sQr || 
+                            strcasecmp($scannedClean, $sNum) === 0 || 
+                            strcasecmp($scannedClean, 'Seat ' . $sNum) === 0 || 
+                            str_contains($scannedClean, $sNum) ||
+                            str_contains($scannedClean, 'seat-' . $ub->seat_id) ||
+                            str_contains($scannedClean, '-' . $ub->seat_id)) {
+                            $matchedBooking = $ub;
+                            break;
+                        }
+                    }
+                }
+                $booking = $matchedBooking ?? $userBookings->first();
+            } else {
+                // 2. If no booked reservation, check SmartQueue
+                $queueEntry = SmartQueue::where('user_id', $user->id)
+                    ->whereIn('status', ['notified', 'waiting'])
                     ->orderBy('queue_position', 'asc')
                     ->first();
 
-                if ($firstInQueue->id !== $queueEntry->id) {
-                    return response()->json(['message' => 'You are not first in the queue. Please wait for your turn.'], 400);
+                if (!$queueEntry) {
+                    return response()->json([
+                        'message' => 'No active seat reservation found. Please book a seat first or check in using your active booking card.'
+                    ], 404);
                 }
 
-                $activeBooking = SeatBooking::where('seat_id', $queueEntry->seat_id)
-                    ->whereIn('status', ['booked', 'checked_in'])
-                    ->orderBy('scheduled_end_time', 'desc')
-                    ->first();
+                // If still waiting, check if they are first and the 10min window is open
+                if ($queueEntry->status === 'waiting') {
+                    $firstInQueue = SmartQueue::where('seat_id', $queueEntry->seat_id)
+                        ->whereIn('status', ['waiting', 'notified'])
+                        ->orderBy('queue_position', 'asc')
+                        ->first();
 
-                if ($activeBooking) {
-                    $remainingMinutes = now()->diffInMinutes($activeBooking->scheduled_end_time, false);
-                    if ($remainingMinutes > 10) {
-                        return response()->json(['message' => 'Cannot check in yet. More than 10 minutes remaining for current occupant.'], 400);
+                    if ($firstInQueue && $firstInQueue->id !== $queueEntry->id) {
+                        return response()->json(['message' => 'You are not first in the queue. Please wait for your turn.'], 400);
                     }
-                    
-                    // Force checkout previous user as their time is almost up and next student is checking in
-                    $activeBooking->update([
-                        'status' => 'checked_out',
-                        'check_out_time' => now(),
-                        'total_minutes' => $activeBooking->check_in_time ? now()->diffInMinutes($activeBooking->check_in_time, true) : 0
-                    ]);
 
-                    // Verify seat becomes available (logic update below will set it occupied)
-                    $activeBooking->seat->update(['status' => 'available']);
+                    $activeBooking = SeatBooking::where('seat_id', $queueEntry->seat_id)
+                        ->whereIn('status', ['booked', 'checked_in'])
+                        ->orderBy('scheduled_end_time', 'desc')
+                        ->first();
+
+                    if ($activeBooking) {
+                        $remainingMinutes = now()->diffInMinutes($activeBooking->scheduled_end_time, false);
+                        if ($remainingMinutes > 10) {
+                            return response()->json(['message' => 'Cannot check in yet. More than 10 minutes remaining for current occupant.'], 400);
+                        }
+                        
+                        // Force checkout previous user as their time is almost up and next student is checking in
+                        $activeBooking->update([
+                            'status' => 'checked_out',
+                            'check_out_time' => now(),
+                            'total_minutes' => $activeBooking->check_in_time ? now()->diffInMinutes($activeBooking->check_in_time, true) : 0
+                        ]);
+
+                        // Verify seat becomes available (logic update below will set it occupied)
+                        $activeBooking->seat->update(['status' => 'available']);
+                    }
                 }
+
+                $queueLibrary = \App\Models\Library::find($queueEntry->library_id);
+                $qEndTime = now()->addHours(2);
+                if ($queueLibrary) {
+                    $qCloseAt = $queueLibrary->getClosingTimeFor(now());
+                    if ($qCloseAt && $qEndTime->gt($qCloseAt)) {
+                        $qEndTime = clone $qCloseAt;
+                    }
+                }
+
+                // Create a booking for this user
+                $booking = SeatBooking::create([
+                    'user_id' => $user->id,
+                    'seat_id' => $queueEntry->seat_id,
+                    'library_id' => $queueEntry->library_id,
+                    'booking_time' => now(),
+                    'scheduled_end_time' => $qEndTime,
+                    'status' => 'booked',
+                ]);
+
+                $queueEntry->update(['status' => 'assigned']);
+                $booking = $booking->load('seat.library');
             }
-
-            // Create a booking for this user
-            $booking = SeatBooking::create([
-                'user_id' => $user->id,
-                'seat_id' => $queueEntry->seat_id,
-                'library_id' => $queueEntry->library_id,
-                'booking_time' => now(),
-                'scheduled_end_time' => now()->addHours(2), // Default 2h for queue assigned seats
-                'status' => 'booked',
-            ]);
-
-            $queueEntry->update(['status' => 'assigned']);
-            $booking = $booking->load('seat.library');
         } else {
             $booking = SeatBooking::with('seat.library.floors')->findOrFail($id);
 
@@ -653,50 +664,88 @@ class BookingController extends Controller
 
         $library = $booking->seat->library;
         
-        if (!$library->latitude || !$library->longitude) {
-             // If library coordinates are not set, allow check-in
-        } else {
+        $hasLocation = !empty($request->latitude) && !empty($request->longitude) && (float)$request->latitude != 0.0 && (float)$request->longitude != 0.0;
+
+        if ($library && $library->latitude && $library->longitude) {
+            if (!$hasLocation) {
+                return response()->json([
+                    'message' => 'Precise live GPS location is required to verify you are inside the library.',
+                    'error_type' => 'location_required'
+                ], 400);
+            }
+
             $distance = $this->calculateDistance(
-                $request->latitude, 
-                $request->longitude, 
-                $library->latitude, 
-                $library->longitude
+                (float)$request->latitude, 
+                (float)$request->longitude, 
+                (float)$library->latitude, 
+                (float)$library->longitude
             );
 
-            if ($distance > 100) { // 100 meters
+            // Strict 100 meters geo-fence radius verification
+            if ($distance > 100) {
                 return response()->json([
-                    'message' => 'You must be within 100 meters of the library to check in.',
-                    'distance' => round($distance, 2) . ' meters'
+                    'message' => 'You are not inside the library. You must be within 100 meters of the library to check in (current distance: ' . round($distance, 1) . 'm).',
+                    'distance' => round($distance, 2) . ' meters',
+                    'error_type' => 'location_out_of_range'
                 ], 400);
             }
         }
 
         // ─── QR Code Seat Validation ────────────────────────────────────
-        $scannedQr = $request->input('qrCode') ?? $request->input('qr_code') ?? '';
         $seatQr = $booking->seat->qr_code ?? '';
 
         if (!empty($seatQr) && !empty($scannedQr)) {
-            // Decode both to compare seat_number + library_id for robust matching
-            $scannedData = json_decode(base64_decode($scannedQr), true);
-            $seatData = json_decode(base64_decode($seatQr), true);
+            $scannedClean = trim($scannedQr);
+            $seatClean = trim($seatQr);
+            $seatNumberClean = trim($booking->seat->seat_number ?? '');
 
             $qrMatch = false;
 
-            if ($scannedData && $seatData) {
-                // Compare by seat identifiers (seat_number + library_id)
-                $qrMatch = (
-                    isset($scannedData['seat_number'], $seatData['seat_number']) &&
-                    $scannedData['seat_number'] === $seatData['seat_number'] &&
-                    (
-                        (!isset($scannedData['library_id']) && !isset($seatData['library_id'])) ||
-                        (isset($scannedData['library_id'], $seatData['library_id']) && (int)$scannedData['library_id'] === (int)$seatData['library_id'])
-                    )
-                );
+            // 1. Direct string / case-insensitive match
+            if ($scannedClean === $seatClean || strcasecmp($scannedClean, $seatClean) === 0) {
+                $qrMatch = true;
             }
 
-            // Fallback: exact string comparison
+            // 2. Direct seat number match (e.g. "4B", "Seat 4B", "Seat-4B")
+            if (!$qrMatch && !empty($seatNumberClean)) {
+                if (strcasecmp($scannedClean, $seatNumberClean) === 0 ||
+                    strcasecmp($scannedClean, "Seat " . $seatNumberClean) === 0 ||
+                    strcasecmp($scannedClean, "Seat-" . $seatNumberClean) === 0) {
+                    $qrMatch = true;
+                }
+            }
+
+            // 3. Base64 JSON comparison
             if (!$qrMatch) {
-                $qrMatch = (trim($scannedQr) === trim($seatQr));
+                $scannedData = json_decode(base64_decode($scannedQr), true);
+                $seatData = json_decode(base64_decode($seatQr), true);
+
+                if ($scannedData && $seatData) {
+                    $qrMatch = (
+                        isset($scannedData['seat_number'], $seatData['seat_number']) &&
+                        strcasecmp($scannedData['seat_number'], $seatData['seat_number']) === 0 &&
+                        (
+                            (!isset($scannedData['library_id']) && !isset($seatData['library_id'])) ||
+                            (isset($scannedData['library_id'], $seatData['library_id']) && (int)$scannedData['library_id'] === (int)$seatData['library_id'])
+                        )
+                    );
+                } elseif ($scannedData && is_array($scannedData)) {
+                    if (isset($scannedData['seat_number']) && strcasecmp($scannedData['seat_number'], $seatNumberClean) === 0) {
+                        $qrMatch = true;
+                    }
+                    if (isset($scannedData['seat_id']) && (int)$scannedData['seat_id'] === (int)$booking->seat_id) {
+                        $qrMatch = true;
+                    }
+                }
+            }
+
+            // 4. Substring / identifier check
+            if (!$qrMatch) {
+                if (str_contains($scannedClean, 'seat-' . $booking->seat_id) ||
+                    str_contains($scannedClean, '-' . $booking->seat_id) ||
+                    str_contains($scannedClean, $seatClean)) {
+                    $qrMatch = true;
+                }
             }
 
             if (!$qrMatch) {
@@ -715,13 +764,32 @@ class BookingController extends Controller
         }
 
         $now = now();
-        $durationMinutes = Carbon::parse($booking->booking_time)->diffInMinutes(Carbon::parse($booking->scheduled_end_time), true);
+        
+        // Maintain fixed scheduled_end_time so time spent checking in is deducted from total booking duration
+        $scheduledEndTime = $booking->scheduled_end_time ? Carbon::parse($booking->scheduled_end_time) : null;
+        if (!$scheduledEndTime || $scheduledEndTime->lte($now)) {
+            $scheduledEndTime = $now->copy()->addMinutes(15);
+        }
+
+        // Strictly clamp scheduled_end_time to library closing time
+        if ($library) {
+            $closeAt = $library->getClosingTimeFor($now);
+            if ($closeAt) {
+                if ($now->gte($closeAt)) {
+                    return response()->json([
+                        'message' => 'The library is currently closed. Cannot check in.'
+                    ], 400);
+                }
+                if ($scheduledEndTime->gt($closeAt)) {
+                    $scheduledEndTime = clone $closeAt;
+                }
+            }
+        }
 
         $booking->update([
             'status' => 'checked_in',
             'check_in_time' => $now,
-            'booking_time' => $now,
-            'scheduled_end_time' => $now->copy()->addMinutes($durationMinutes),
+            'scheduled_end_time' => $scheduledEndTime,
             'qr_scanned' => !empty($scannedQr),
             'qr_scanned_at' => !empty($scannedQr) ? $now : null,
         ]);
@@ -849,11 +917,15 @@ class BookingController extends Controller
             return response()->json(['message' => 'Only active bookings can be extended'], 400);
         }
 
-        // Rule: Cannot extend if less than 10 minutes remaining
+        // Rule: If another student is in queue, priority moves to queue in final 10 mins
+        $hasQueue = SmartQueue::where('seat_id', $booking->seat_id)
+            ->whereIn('status', ['waiting', 'notified'])
+            ->exists();
         $remainingMinutes = now()->diffInMinutes($booking->scheduled_end_time, false);
-        if ($remainingMinutes < 10) {
+
+        if ($hasQueue && $remainingMinutes < 10) {
             return response()->json([
-                'message' => 'Cannot extend booking with less than 10 minutes remaining. Priority is given to the queue.'
+                'message' => 'Cannot extend: Another student is currently waiting in the queue for this seat.'
             ], 400);
         }
 
@@ -917,13 +989,14 @@ class BookingController extends Controller
             }
         }
 
-        // Check for overlapping bookings
+        // Check for overlapping active bookings
         $overlapping = \App\Models\SeatBooking::where('seat_id', $booking->seat_id)
             ->where('id', '!=', $booking->id)
-            ->where('status', '!=', 'cancelled')
+            ->whereIn('status', ['booked', 'checked_in'])
+            ->whereNull('check_out_time')
             ->where(function($query) use ($booking, $newEndTime) {
-                $query->whereBetween('booking_time', [$booking->scheduled_end_time, $newEndTime])
-                      ->orWhereBetween('scheduled_end_time', [$booking->scheduled_end_time, $newEndTime]);
+                $query->where('booking_time', '<', $newEndTime)
+                      ->where('scheduled_end_time', '>', $booking->scheduled_end_time);
             })
             ->exists();
 
@@ -960,8 +1033,8 @@ class BookingController extends Controller
         Notification::send(
             $request->user()->id,
             'booking',
-            'Booking Cancelled',
-            "Your booking for seat {$booking->seat->seat_number} has been cancelled.",
+            'Reservation Cancelled',
+            "Your reservation for seat {$booking->seat->seat_number} has been cancelled.",
             $booking
         );
 
@@ -1013,35 +1086,17 @@ class BookingController extends Controller
             ], 400);
         }
 
-        $section = $seat->seatSection;
-        // Check gender restriction
-        if ($section) {
-            $secGender = $section->gender ? strtolower(trim($section->gender)) : 'mixed';
-            $secName = strtolower($section->name ?? '');
-            if (str_contains($secName, 'girls') || str_contains($secName, 'girl') || str_contains($secName, 'female') || str_contains($secName, 'women')) {
-                $secGender = 'female';
-            } elseif (str_contains($secName, 'boys') || str_contains($secName, 'boy') || str_contains($secName, 'male') || str_contains($secName, 'men')) {
-                $secGender = 'male';
-            }
-
-            if ($secGender !== 'mixed' && $secGender !== 'all') {
-                $userGender = $user->gender ? strtolower(trim($user->gender)) : 'male';
-                $isMaleSec = in_array($secGender, ['male', 'boys', 'boy', 'men']);
-                $isFemaleSec = in_array($secGender, ['female', 'girls', 'girl', 'women']);
-
-                $isMaleUser = in_array($userGender, ['male', 'boys', 'boy', 'men']);
-                $isFemaleUser = in_array($userGender, ['female', 'girls', 'girl', 'women']);
-
-                if (($isMaleSec && !$isMaleUser) || ($isFemaleSec && !$isFemaleUser)) {
-                    return response()->json([
-                        'message' => "This section is restricted to {$secGender} students only."
-                    ], 400);
-                }
-            }
+        // Strict gender restriction check on section and subsection
+        $genderCheck = $this->checkSeatGenderMismatch($seat, $user);
+        if ($genderCheck['mismatch']) {
+            return response()->json([
+                'message' => $genderCheck['message']
+            ], 400);
         }
 
         // Check academic level restriction if subsection or section has one
         $seat->loadMissing(['seatSubsection', 'seatSection']);
+        $section = $seat->seatSection;
         $requiredLevel = null;
         if ($seat->seatSubsection && $seat->seatSubsection->academic_level && $seat->seatSubsection->academic_level !== 'all') {
             $requiredLevel = $seat->seatSubsection->academic_level;
@@ -1058,10 +1113,13 @@ class BookingController extends Controller
                 ->exists();
 
             if (!$hasApprovedOverride) {
+                $libraryId = $seat->floor ? $seat->floor->library_id : ($seat->seatSection ? $seat->seatSection->library_id : $seat->library_id);
+                $canOverride = !$genderCheck['mismatch'] && $this->isOverrideRequestEnabledForLibrary($libraryId);
+
                 return response()->json([
                     'message' => "This seat is restricted to {$requiredLevel} level students.",
                     'restricted' => true,
-                    'can_request_override' => true,
+                    'can_request_override' => $canOverride,
                     'user_level' => $user->ca_level,
                     'seat_level' => $requiredLevel
                 ], 403);
@@ -1119,36 +1177,19 @@ class BookingController extends Controller
         $libraryId = $seat->floor ? $seat->floor->library_id : ($seat->seatSection ? $seat->seatSection->library_id : ($seat->library_id ?? $request->library_id));
         $todayStr = \Carbon\Carbon::today()->toDateString();
 
-        // Enforce strict gender restriction: Override requests cannot bypass gender rules!
-        $section = $seat->seatSection;
-        $sub = $seat->seatSubsection;
-        $secGender = null;
-        if ($sub && $sub->gender && $sub->gender !== 'mixed') {
-            $secGender = strtolower(trim($sub->gender));
-        } elseif ($section && $section->gender && $section->gender !== 'mixed') {
-            $secGender = strtolower(trim($section->gender));
+        // 1. Check if library has disabled override requests
+        if (!$this->isOverrideRequestEnabledForLibrary($libraryId)) {
+            return response()->json([
+                'message' => 'Override requests are currently disabled by the librarian for this library.'
+            ], 403);
         }
 
-        $secName = strtolower(($section->name ?? '') . ' ' . ($sub->name ?? ''));
-        if (str_contains($secName, 'girls') || str_contains($secName, 'girl') || str_contains($secName, 'female') || str_contains($secName, 'women')) {
-            $secGender = 'female';
-        } elseif (str_contains($secName, 'boys') || str_contains($secName, 'boy') || str_contains($secName, 'male') || str_contains($secName, 'men')) {
-            $secGender = 'male';
-        }
-
-        if ($secGender && !in_array($secGender, ['mixed', 'all'])) {
-            $userGender = strtolower(trim($user->gender ?? 'male'));
-            $isMaleSec = in_array($secGender, ['male', 'boys', 'boy', 'men']);
-            $isFemaleSec = in_array($secGender, ['female', 'girls', 'girl', 'women']);
-
-            $isMaleUser = in_array($userGender, ['male', 'boys', 'boy', 'men']);
-            $isFemaleUser = in_array($userGender, ['female', 'girls', 'girl', 'women']);
-
-            if (($isMaleSec && !$isMaleUser) || ($isFemaleSec && !$isFemaleUser)) {
-                return response()->json([
-                    'message' => "Gender restriction cannot be overridden. You can only request overrides within your allowed gender section."
-                ], 400);
-            }
+        // 2. Enforce strict gender restriction: Override requests cannot bypass gender rules!
+        $genderCheck = $this->checkSeatGenderMismatch($seat, $user);
+        if ($genderCheck['mismatch']) {
+            return response()->json([
+                'message' => "Gender restriction cannot be overridden. You can only request overrides within your allowed gender section."
+            ], 403);
         }
 
         // Check if user has ALREADY submitted ANY override request TODAY (Only 1 request allowed per student per day across ALL seats!)
@@ -1184,7 +1225,12 @@ class BookingController extends Controller
         ]);
 
         // Notify librarians
-        $librarians = \App\Models\User::role('librarian')
+        $librarians = \App\Models\User::where(function($q) {
+                $q->where('role', 'librarian')
+                  ->orWhereHas('roles', function($rq) {
+                      $rq->where('name', 'librarian');
+                  });
+            })
             ->where(function($q) use ($libraryId) {
                 $q->where('library_id', $libraryId)
                   ->orWhereHas('libraries', function($lq) use ($libraryId) {
@@ -1221,5 +1267,84 @@ class BookingController extends Controller
             ->get();
 
         return response()->json($requests);
+    }
+
+    /**
+     * Strictly evaluate if the seat (via section or subsection) has a gender restriction
+     * that mismatches the user's gender.
+     */
+    private function checkSeatGenderMismatch($seat, $user): array
+    {
+        $seat->loadMissing(['seatSection', 'seatSubsection']);
+        $section = $seat->seatSection;
+        $sub = $seat->seatSubsection;
+
+        $userGender = strtolower(trim($user->gender ?? 'male'));
+        $isMaleUser = in_array($userGender, ['male', 'boys', 'boy', 'men', 'gents']);
+        $isFemaleUser = in_array($userGender, ['female', 'girls', 'girl', 'women', 'ladies']);
+
+        $isFemaleOnly = false;
+        $isMaleOnly = false;
+        $restrictedEntityName = '';
+
+        // 1. Check section explicit gender & name
+        if ($section) {
+            $secGender = $section->gender ? strtolower(trim($section->gender)) : 'mixed';
+            $secName = strtolower($section->name ?? '');
+
+            if (in_array($secGender, ['female', 'girls', 'girl', 'women', 'ladies']) ||
+                str_contains($secName, 'girls') || str_contains($secName, 'girl') || str_contains($secName, 'female') || str_contains($secName, 'women') || str_contains($secName, 'ladies')) {
+                $isFemaleOnly = true;
+                $restrictedEntityName = $section->name ?: 'Female section';
+            } elseif (in_array($secGender, ['male', 'boys', 'boy', 'men', 'gents']) ||
+                str_contains($secName, 'boys') || str_contains($secName, 'boy') || str_contains($secName, 'male') || str_contains($secName, 'men') || str_contains($secName, 'gents')) {
+                $isMaleOnly = true;
+                $restrictedEntityName = $section->name ?: 'Male section';
+            }
+        }
+
+        // 2. Check subsection explicit gender & name
+        if ($sub) {
+            $subGender = $sub->gender ? strtolower(trim($sub->gender)) : 'mixed';
+            $subName = strtolower($sub->name ?? '');
+
+            if (in_array($subGender, ['female', 'girls', 'girl', 'women', 'ladies']) ||
+                str_contains($subName, 'girls') || str_contains($subName, 'girl') || str_contains($subName, 'female') || str_contains($subName, 'women') || str_contains($subName, 'ladies')) {
+                $isFemaleOnly = true;
+                $restrictedEntityName = $sub->name ?: ($restrictedEntityName ?: 'Female subsection');
+            } elseif (in_array($subGender, ['male', 'boys', 'boy', 'men', 'gents']) ||
+                str_contains($subName, 'boys') || str_contains($subName, 'boy') || str_contains($subName, 'male') || str_contains($subName, 'men') || str_contains($subName, 'gents')) {
+                $isMaleOnly = true;
+                $restrictedEntityName = $sub->name ?: ($restrictedEntityName ?: 'Male subsection');
+            }
+        }
+
+        if ($isFemaleOnly && !$isFemaleUser) {
+            return [
+                'mismatch' => true,
+                'message' => "This section is restricted to female students only ({$restrictedEntityName}). Override requests cannot bypass gender rules."
+            ];
+        }
+
+        if ($isMaleOnly && !$isMaleUser) {
+            return [
+                'mismatch' => true,
+                'message' => "This section is restricted to male students only ({$restrictedEntityName}). Override requests cannot bypass gender rules."
+            ];
+        }
+
+        return ['mismatch' => false];
+    }
+
+    /**
+     * Check if override requests are enabled in library settings
+     */
+    private function isOverrideRequestEnabledForLibrary($libraryId): bool
+    {
+        if (!$libraryId) return true;
+        $library = \App\Models\Library::find($libraryId);
+        if (!$library) return true;
+        $settings = $library->special_features['settings'] ?? [];
+        return (bool)($settings['allowOverrideRequests'] ?? ($settings['allow_override_requests'] ?? true));
     }
 }

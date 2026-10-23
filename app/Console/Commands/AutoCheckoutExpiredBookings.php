@@ -3,6 +3,9 @@
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
+use Carbon\Carbon;
+use App\Models\SeatBooking;
+use App\Models\Notification;
 
 class AutoCheckoutExpiredBookings extends Command
 {
@@ -18,49 +21,25 @@ class AutoCheckoutExpiredBookings extends Command
      *
      * @var string
      */
-    protected $description = 'Automatically checkout expired bookings and update seat status';
+    protected $description = 'Automatically checkout expired bookings, check out students when library closes, and update seat status';
 
     /**
      * Execute the console command.
      */
     public function handle()
     {
-        // 1. Auto checkout checked-in bookings that have expired
-        $expiredBookings = \App\Models\SeatBooking::where('status', 'checked_in')
-            ->where('scheduled_end_time', '<=', now())
-            ->with('seat')
-            ->get();
+        $checkedInBefore = SeatBooking::where('status', 'checked_in')->count();
+        $bookedBefore = SeatBooking::where('status', 'booked')->count();
 
-        $checkoutCount = 0;
-        foreach ($expiredBookings as $booking) {
-            // Auto checkout
-            $booking->update([
-                'status' => 'checked_out',
-                'check_out_time' => now(),
-            ]);
+        SeatBooking::cancelExpiredBookings();
 
-            // Calculate total minutes
-            if ($booking->check_in_time) {
-                $booking->total_minutes = now()->diffInMinutes($booking->check_in_time, true);
-                $booking->save();
-            }
+        $checkedInAfter = SeatBooking::where('status', 'checked_in')->count();
+        $bookedAfter = SeatBooking::where('status', 'booked')->count();
 
-            // Update seat status to available
-            if ($booking->seat) {
-                $booking->seat->update(['status' => 'available']);
-            }
+        $checkedOut = max(0, $checkedInBefore - $checkedInAfter);
+        $cancelled = max(0, $bookedBefore - $bookedAfter);
 
-            $checkoutCount++;
-        }
-
-        // 2. Auto cancel unclaimed bookings after 15 minutes of scheduled booking start time
-        $cancelledCount = \App\Models\SeatBooking::where('status', 'booked')
-            ->where('booking_time', '<=', now()->subMinutes(15))
-            ->count();
-
-        \App\Models\SeatBooking::cancelExpiredBookings();
-
-        $this->info("Auto-checked out {$checkoutCount} bookings and auto-cancelled {$cancelledCount} unclaimed bookings.");
+        $this->info("Auto-checked out {$checkedOut} bookings and auto-cancelled {$cancelled} unclaimed bookings.");
         return 0;
     }
 }

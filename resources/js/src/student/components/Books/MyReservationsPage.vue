@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="space-y-6 pb-12 font-outfit">
     <!-- Loading State -->
     <div v-if="loading" class="flex flex-col items-center justify-center py-24 space-y-4">
@@ -234,7 +234,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

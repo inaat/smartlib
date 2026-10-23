@@ -214,7 +214,7 @@ const getLocation = (): Promise<void> => {
         locationReady.value = false;
         resolve();
       },
-      { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
     );
   });
 };

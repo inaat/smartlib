@@ -38,7 +38,7 @@ class SystemSettingController extends Controller
             'max_checkin_time_minutes' => (int)SystemSetting::get('max_checkin_time_minutes', 15),
             'allow_seat_extensions' => SystemSetting::get('allow_seat_extensions', true),
             'max_extension_minutes' => (int)SystemSetting::get('max_extension_minutes', 60),
-            'queue_hold_minutes' => (int)SystemSetting::get('queue_hold_minutes', 10),
+            'queue_hold_minutes' => (int)SystemSetting::get('queue_hold_minutes', 5),
             'overstay_penalty_enabled' => SystemSetting::get('overstay_penalty_enabled', true),
             'app_name' => $allSettings->get('site_name')?->value ?? config('app.name'),
             'app_logo' => $allSettings->get('app_logo')?->value ? asset('storage/' . $allSettings->get('app_logo')->value) : null,

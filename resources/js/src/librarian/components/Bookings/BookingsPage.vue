@@ -341,6 +341,48 @@
 
     <!-- Override Requests View -->
     <div v-else-if="activeSubView === 'override_requests'" class="space-y-6 animate-fade-in">
+      <!-- Override Requests Master Control Card -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="flex items-center space-x-3.5 text-left w-full sm:w-auto">
+          <div :class="[
+            'w-11 h-11 rounded-2xl flex items-center justify-center transition-colors flex-shrink-0',
+            overrideRequestsEnabled ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-400'
+          ]">
+            <ShieldAlert class="w-5 h-5" />
+          </div>
+          <div>
+            <div class="flex items-center space-x-2">
+              <h3 class="text-sm font-bold text-slate-800">Seat Override Requests</h3>
+              <span :class="[
+                'text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider',
+                overrideRequestsEnabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'
+              ]">
+                {{ overrideRequestsEnabled ? 'ON / Active' : 'OFF / Disabled' }}
+              </span>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5">
+              {{ overrideRequestsEnabled 
+                  ? 'Students can request seat overrides when their level seats are occupied (enforced within matching gender sections only).' 
+                  : 'Override requests are turned OFF. Students cannot submit override requests via web or mobile app.' }}
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center space-x-3 w-full sm:w-auto justify-end pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+          <span class="text-xs font-bold text-slate-600">{{ overrideRequestsEnabled ? 'Enabled' : 'Disabled' }}</span>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input 
+              type="checkbox" 
+              :checked="overrideRequestsEnabled" 
+              @change="toggleOverrideFeature" 
+              :disabled="togglingOverride" 
+              class="sr-only peer"
+            >
+            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
+          </label>
+        </div>
+      </div>
+
       <!-- Search & Status Filter Header for Override Requests -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-4">
         <div class="flex flex-col sm:flex-row items-center gap-3">
@@ -757,6 +799,8 @@ const pagination = ref({
 });
 
 // Override Requests Filters & Pagination
+const overrideRequestsEnabled = ref(true);
+const togglingOverride = ref(false);
 const overrideSearchQuery = ref('');
 const overrideTimeRange = ref('today');
 const overrideFromDate = ref(todayStr);
@@ -985,6 +1029,9 @@ const fetchOverrideRequests = async (page = 1) => {
       params.to_date = overrideToDate.value;
     }
     const response = await librarianAPI.getOverrideRequests(params);
+    if (response && response.allow_override_requests !== undefined) {
+      overrideRequestsEnabled.value = !!response.allow_override_requests;
+    }
     if (response && response.data) {
       overrideRequests.value = response.data;
       overridePagination.value = {
@@ -1034,6 +1081,19 @@ const handleOverrideAction = async (id: number, action: 'approve' | 'reject') =>
   }
 };
 
+const toggleOverrideFeature = async () => {
+  togglingOverride.value = true;
+  try {
+    const res = await librarianAPI.toggleOverrideRequests(!overrideRequestsEnabled.value);
+    overrideRequestsEnabled.value = !!res.allow_override_requests;
+    showSuccess('Settings Updated', res.message || 'Override requests status updated.');
+  } catch (err: any) {
+    showError('Update Failed', err.response?.data?.message || 'Failed to update override requests status.');
+  } finally {
+    togglingOverride.value = false;
+  }
+};
+
 watch(activeSubView, (newVal) => {
   if (newVal === 'override_requests') {
     fetchOverrideRequests(1);
@@ -1055,7 +1115,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

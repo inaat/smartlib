@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="p-6 space-y-6 font-outfit text-slate-700">
     
     <!-- Top Action Header -->
@@ -151,7 +151,10 @@
             
             <div class="flex items-center justify-between pt-3 border-t border-slate-100/80">
               <div class="text-[10px] text-slate-450 font-bold uppercase tracking-wide flex items-center">
-                <span v-if="book.type === 'physical'">Loc: {{ book.location || 'N/A' }}</span>
+                <span v-if="book.type === 'physical'">
+                  Loc: {{ book.location || 'N/A' }} 
+                  <span class="text-indigo-600 font-bold ml-1.5">({{ book.copies_available ?? book.available_copies ?? 1 }}/{{ book.copies_total ?? 1 }} copies)</span>
+                </span>
                 <span v-else class="text-emerald-650 flex items-center">Digital PDF</span>
               </div>
               <div class="flex items-center space-x-1.5">
@@ -324,6 +327,18 @@
               </div>
 
               <div v-if="newBook.type === 'physical'">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Total Copies / Quantity *</label>
+                <input 
+                  v-model.number="newBook.quantity" 
+                  type="number" 
+                  min="1" 
+                  placeholder="e.g. 1, 2, 5"
+                  required
+                  class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-600 focus:outline-none focus:ring-4 focus:ring-slate-100/50 focus:border-slate-300 focus:bg-white transition-all outline-none"
+                />
+              </div>
+
+              <div v-if="newBook.type === 'physical'">
                 <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Borrowing Period (Days)</label>
                 <input 
                   v-model.number="newBook.borrowing_period" 
@@ -409,6 +424,7 @@ const newBook = ref({
   type: 'physical',
   description: '',
   location: '',
+  quantity: 1,
   cover_image: null as File | null,
   pdf_file: null as File | null,
   status: 'available',
@@ -439,6 +455,8 @@ const submitBook = async () => {
     
     if (newBook.value.type === 'physical') {
       formData.append('location', newBook.value.location);
+      formData.append('quantity', (newBook.value.quantity || 1).toString());
+      formData.append('copies_total', (newBook.value.quantity || 1).toString());
     }
     
     if (newBook.value.cover_image instanceof File) {
@@ -487,6 +505,7 @@ const resetForm = () => {
     type: 'physical',
     description: '',
     location: '',
+    quantity: 1,
     cover_image: null,
     pdf_file: null,
     status: 'available',
@@ -510,6 +529,7 @@ const handleEdit = (book: any) => {
     type: book.type,
     description: book.description,
     location: book.location || '',
+    quantity: book.copies_total || 1,
     cover_image: null,
     pdf_file: null,
     status: book.availability,
@@ -577,7 +597,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

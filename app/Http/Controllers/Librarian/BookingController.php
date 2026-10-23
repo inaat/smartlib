@@ -158,13 +158,31 @@ class BookingController extends Controller
         }
 
         $now = now();
-        $durationMinutes = Carbon::parse($booking->booking_time)->diffInMinutes(Carbon::parse($booking->scheduled_end_time), true);
+        
+        $scheduledEndTime = $booking->scheduled_end_time ? \Carbon\Carbon::parse($booking->scheduled_end_time) : null;
+        if (!$scheduledEndTime || $scheduledEndTime->lte($now)) {
+            $scheduledEndTime = $now->copy()->addMinutes(15);
+        }
+
+        $library = $booking->library ?? ($booking->seat && $booking->seat->floor ? $booking->seat->floor->library : null);
+        if ($library) {
+            $closeAt = $library->getClosingTimeFor($now);
+            if ($closeAt) {
+                if ($now->gte($closeAt)) {
+                    return response()->json([
+                        'message' => 'The library is currently closed. Cannot check in.'
+                    ], 400);
+                }
+                if ($scheduledEndTime->gt($closeAt)) {
+                    $scheduledEndTime = clone $closeAt;
+                }
+            }
+        }
 
         $booking->update([
             'status' => 'checked_in',
             'check_in_time' => $now,
-            'booking_time' => $now,
-            'scheduled_end_time' => $now->copy()->addMinutes($durationMinutes),
+            'scheduled_end_time' => $scheduledEndTime,
         ]);
 
         // Update seat status
@@ -307,7 +325,45 @@ class BookingController extends Controller
 
         $requests = $query->with(['user', 'seat.floor', 'seat.seatSection', 'seat.seatSubsection'])->latest()->paginate((int)$perPage);
 
-        return response()->json($requests);
+        $targetLibraryId = $libraryId ?? ($user->library ? $user->library->id : $user->library_id);
+        $library = $targetLibraryId ? \App\Models\Library::find($targetLibraryId) : null;
+        $settings = $library ? ($library->special_features['settings'] ?? []) : [];
+        $overrideEnabled = (bool)($settings['allowOverrideRequests'] ?? ($settings['allow_override_requests'] ?? true));
+
+        $res = $requests->toArray();
+        $res['allow_override_requests'] = $overrideEnabled;
+
+        return response()->json($res);
+    }
+
+    public function toggleOverrideRequests(Request $request)
+    {
+        $user = Auth::user();
+        $libraryId = $request->library_id ?? ($user->library ? $user->library->id : $user->library_id);
+        if (!$libraryId) {
+            return response()->json(['message' => 'No library associated with your account'], 400);
+        }
+
+        $library = \App\Models\Library::findOrFail($libraryId);
+        $specialFeatures = is_array($library->special_features) ? $library->special_features : [];
+        $settings = $specialFeatures['settings'] ?? [];
+
+        $current = (bool)($settings['allowOverrideRequests'] ?? ($settings['allow_override_requests'] ?? true));
+        $newStatus = $request->has('enabled') ? (bool)$request->input('enabled') : !$current;
+
+        $settings['allowOverrideRequests'] = $newStatus;
+        $settings['allow_override_requests'] = $newStatus;
+        $specialFeatures['settings'] = $settings;
+
+        $library->update(['special_features' => $specialFeatures]);
+
+        return response()->json([
+            'success' => true,
+            'allow_override_requests' => $newStatus,
+            'message' => $newStatus 
+                ? 'Override requests are now enabled for this library.' 
+                : 'Override requests have been disabled for this library.'
+        ]);
     }
 
     public function approveOverrideRequest(Request $request, $id)

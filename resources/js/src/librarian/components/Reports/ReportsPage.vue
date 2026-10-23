@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="space-y-8 pb-12 font-outfit text-slate-700">
     <!-- Hero Banner Card -->
     <div class="relative overflow-hidden rounded-xl bg-emerald-700 p-6 text-white shadow-md text-left">
@@ -501,8 +501,8 @@
                 <h3 class="text-xl font-black text-slate-800 leading-snug">{{ generatedReport.libraryInfo?.name }}</h3>
                 <p class="text-xs font-medium text-slate-500 mt-1 max-w-sm">{{ generatedReport.libraryInfo?.address || 'SmartLib Campus' }}</p>
                 <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[10px] font-bold text-slate-400">
-                  <span class="flex items-center gap-1">📞 {{ generatedReport.libraryInfo?.contact_info?.phone || 'N/A' }}</span>
-                  <span class="flex items-center gap-1">✉️ {{ generatedReport.libraryInfo?.contact_info?.email || 'N/A' }}</span>
+                  <span class="flex items-center gap-1">ðŸ“ž {{ generatedReport.libraryInfo?.contact_info?.phone || 'N/A' }}</span>
+                  <span class="flex items-center gap-1">âœ‰ï¸ {{ generatedReport.libraryInfo?.contact_info?.email || 'N/A' }}</span>
                 </div>
               </div>
             </div>
@@ -640,7 +640,7 @@
 
                     <!-- Seat & Location -->
                     <td class="py-3 px-4 font-bold text-emerald-800 whitespace-nowrap">
-                      <div>{{ row.seatNumber !== '—' ? 'Seat ' + row.seatNumber : 'General Access' }}</div>
+                      <div>{{ row.seatNumber !== 'â€”' ? 'Seat ' + row.seatNumber : 'General Access' }}</div>
                       <div class="text-[10px] text-slate-400 font-semibold mt-0.5">{{ row.floorName }}</div>
                     </td>
 
@@ -653,7 +653,7 @@
                     <td class="py-3 px-4 text-slate-500 whitespace-nowrap">
                       <div class="text-[10px] space-y-0.5 font-semibold">
                         <div class="text-emerald-700 font-bold">In: {{ row.checkInTime }}</div>
-                        <div v-if="row.checkOutTime !== '—'" class="text-rose-600 font-bold">Out: {{ row.checkOutTime }}</div>
+                        <div v-if="row.checkOutTime !== 'â€”'" class="text-rose-600 font-bold">Out: {{ row.checkOutTime }}</div>
                         <div v-else class="text-emerald-600 font-bold flex items-center gap-1">
                           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                           <span>Present Now</span>
@@ -706,7 +706,7 @@
                       <div class="text-[10px] space-y-0.5 font-semibold">
                         <div>First Response: {{ row.responseDate }}</div>
                         <div>Resolved: {{ row.resolutionDate }}</div>
-                        <div v-if="row.resolutionTime !== '—'" class="font-bold text-emerald-700">Time taken: {{ row.resolutionTime }}</div>
+                        <div v-if="row.resolutionTime !== 'â€”'" class="font-bold text-emerald-700">Time taken: {{ row.resolutionTime }}</div>
                       </div>
                     </td>
                     <td class="py-3 px-4 whitespace-nowrap">
@@ -775,7 +775,7 @@
                     <!-- Author & Publisher -->
                     <td class="py-3 px-4 font-semibold text-slate-700 whitespace-nowrap">
                       <div>{{ row.author }}</div>
-                      <div class="text-[10px] text-slate-400 font-medium mt-0.5">{{ row.publisher }} <span v-if="row.pubYear !== '—'">({{ row.pubYear }})</span></div>
+                      <div class="text-[10px] text-slate-400 font-medium mt-0.5">{{ row.publisher }} <span v-if="row.pubYear !== 'â€”'">({{ row.pubYear }})</span></div>
                     </td>
 
                     <!-- Category & Type -->
@@ -920,8 +920,9 @@
                 <th class="py-3 px-4 font-bold">Report Type</th>
                 <th class="py-3 px-4 font-bold">Frequency</th>
                 <th class="py-3 px-4 font-bold">Format</th>
-                <th class="py-3 px-4 font-bold">Recipient</th>
+                <th class="py-3 px-4 font-bold">Super Admin Recipient</th>
                 <th class="py-3 px-4 font-bold">Time</th>
+                <th class="py-3 px-4 font-bold">Next Run</th>
                 <th class="py-3 px-4 font-bold">Status</th>
                 <th class="py-3 px-4 font-bold text-right">Action</th>
               </tr>
@@ -935,8 +936,14 @@
                     {{ sr.format }}
                   </span>
                 </td>
-                <td class="py-3 px-4 text-slate-500 font-medium">{{ sr.recipient }}</td>
+                <td class="py-3 px-4 text-slate-600 font-medium">
+                  <div class="flex items-center gap-1.5">
+                    <ShieldCheck class="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>{{ sr.recipient }}</span>
+                  </div>
+                </td>
                 <td class="py-3 px-4">{{ sr.time }}</td>
+                <td class="py-3 px-4 text-[11px] text-slate-500 font-medium">{{ sr.next_run_at || 'Pending schedule' }}</td>
                 <td class="py-3 px-4">
                   <span :class="[
                     'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase border',
@@ -1081,18 +1088,27 @@
             </div>
           </div>
 
-          <div>
-            <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 block font-bold">Recipient Email Address</label>
-            <input
-              v-model="scheduleModal.recipient"
-              type="email"
-              placeholder="e.g. librarian@smartlib.com"
-              class="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 text-sm text-slate-700 bg-slate-50/50"
-            />
+          <!-- Direct Delivery Super Admin Information -->
+          <div class="bg-emerald-50/70 border border-emerald-100/80 rounded-xl p-3.5 flex items-start gap-3">
+            <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
+              <ShieldCheck class="w-4 h-4" />
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Direct Delivery Recipient</label>
+              <p class="text-xs font-bold text-slate-800 mt-0.5">
+                {{ superAdminInfo?.name || 'Super Admin' }}
+                <span class="text-emerald-700 font-semibold">({{ superAdminInfo?.email || 'superadmin@smartlib.com' }})</span>
+              </p>
+              <p class="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
+                Automated reports are scheduled and emailed directly to your governing Super Admin.
+              </p>
+            </div>
           </div>
 
           <div>
-            <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 block font-bold">Daily Send Time</label>
+            <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 block font-bold">
+              {{ scheduleModal.frequency === 'daily' ? 'Daily Send Time' : (scheduleModal.frequency === 'weekly' ? 'Weekly Send Time (Every Monday)' : 'Monthly Send Time (1st of Month)') }}
+            </label>
             <input
               v-model="scheduleModal.time"
               type="time"
@@ -1129,13 +1145,14 @@ import {
   FileText, Sheet, Clock,
   CalendarClock, History, Download, Trash2,
   Pause, Play, RefreshCw, X, CheckCircle,
-  Calendar, BookMarked, Printer
+  Calendar, BookMarked, Printer, ShieldCheck
 } from 'lucide-vue-next';
 
 const { showSuccess, showError } = useSwal();
 const { user } = useAuth();
 
 // ---------- State ----------
+const superAdminInfo = ref<{ id: number; name: string; email: string } | null>(null);
 const activeTab = ref<'scheduled' | 'history'>('scheduled');
 const generating = ref(false);
 const currentPage = ref(1);
@@ -1221,6 +1238,9 @@ const loadScheduled = async () => {
   try {
     const res = await librarianAPI.getScheduledReports();
     scheduledReports.value = res.scheduled || [];
+    if (res.super_admin) {
+      superAdminInfo.value = res.super_admin;
+    }
     const localHist = localStorage.getItem('smartlib_report_history');
     if (localHist) {
       try {
@@ -1338,14 +1358,14 @@ const generateOnScreenReport = async () => {
 
         return {
           id: `B-${b.id}`,
-          studentName: b.user?.name || '—',
-          crn: b.user?.crn || '—',
+          studentName: b.user?.name || 'â€”',
+          crn: b.user?.crn || 'â€”',
           bookingDate: start.toLocaleDateString('en-US', { day: 'numeric', month: 'short' }),
-          seatNumber: b.seat?.seat_number || '—',
+          seatNumber: b.seat?.seat_number || 'â€”',
           startTime: start.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
           endTime: endPlanned.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
-          actualCheckIn: b.check_in_time ? new Date(b.check_in_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '—',
-          actualCheckOut: b.check_out_time ? new Date(b.check_out_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : (b.check_in_time ? 'Active' : '—'),
+          actualCheckIn: b.check_in_time ? new Date(b.check_in_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : 'â€”',
+          actualCheckOut: b.check_out_time ? new Date(b.check_out_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : (b.check_in_time ? 'Active' : 'â€”'),
           bookedDuration: fmtDuration(origMins),
           extendedTime: fmtDuration(extMins),
           reservedDuration: fmtDuration(reservedMins),
@@ -1422,7 +1442,7 @@ const generateOnScreenReport = async () => {
         const librarian = libUsers.find((u: any) => u.role === 'librarian' || u.role === 'admin');
         const approvedBy = b.status !== 'pending' && b.status !== 'rejected' 
           ? (librarian ? librarian.name : (user.value?.name || 'Admin Librarian'))
-          : '—';
+          : 'â€”';
 
         // Filter return statuses (do not show Borrowed / Overdue / Approved / Pending in return status)
         let returnStatusToShow = '';
@@ -1432,15 +1452,15 @@ const generateOnScreenReport = async () => {
 
         return {
           id: `R-${b.id}`,
-          studentName: b.user?.name || '—',
-          crn: b.user?.crn || '—',
-          bookTitle: b.book?.title || '—',
-          isbn: b.book?.isbn || '—',
+          studentName: b.user?.name || 'â€”',
+          crn: b.user?.crn || 'â€”',
+          bookTitle: b.book?.title || 'â€”',
+          isbn: b.book?.isbn || 'â€”',
           libraryName: b.book?.library?.name || 'SmartLib',
           reservationDate: created.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }),
-          approvalDate: b.status !== 'pending' && b.status !== 'rejected' ? new Date(b.updated_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : '—',
-          pickupDate: ['collected', 'pending_return', 'returned', 'overdue'].includes(b.status) ? new Date(b.updated_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : '—',
-          returnDate: b.returned_at ? new Date(b.returned_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : '—',
+          approvalDate: b.status !== 'pending' && b.status !== 'rejected' ? new Date(b.updated_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : 'â€”',
+          pickupDate: ['collected', 'pending_return', 'returned', 'overdue'].includes(b.status) ? new Date(b.updated_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : 'â€”',
+          returnDate: b.returned_at ? new Date(b.returned_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : 'â€”',
           requestedDays,
           actualBorrowedDays,
           daysEarlyLate,
@@ -1458,18 +1478,18 @@ const generateOnScreenReport = async () => {
         const res = await librarianAPI.getAttendance(params);
         const list = res.data || res || [];
         items = list.map((a: any) => {
-          const checkInStr = a.check_in_time ? (a.check_in_time.includes(':') && !a.check_in_time.includes('T') ? fmtTimeStr(a.check_in_time) : fmtTime12(a.check_in_time)) : '—';
-          const checkOutStr = a.check_out_time ? (a.check_out_time.includes(':') && !a.check_out_time.includes('T') ? fmtTimeStr(a.check_out_time) : fmtTime12(a.check_out_time)) : '—';
+          const checkInStr = a.check_in_time ? (a.check_in_time.includes(':') && !a.check_in_time.includes('T') ? fmtTimeStr(a.check_in_time) : fmtTime12(a.check_in_time)) : 'â€”';
+          const checkOutStr = a.check_out_time ? (a.check_out_time.includes(':') && !a.check_out_time.includes('T') ? fmtTimeStr(a.check_out_time) : fmtTime12(a.check_out_time)) : 'â€”';
           const isPresent = !a.check_out_time;
           const mins = a.total_minutes || 0;
           return {
             id: `A-${a.id}`,
             attendanceId: `A-${a.id}`,
-            studentName: a.user?.name || '—',
-            crn: a.user?.crn || '—',
-            seatNumber: a.seat_booking?.seat?.seat_number || a.seat_number || a.seat?.seat_number || '—',
+            studentName: a.user?.name || 'â€”',
+            crn: a.user?.crn || 'â€”',
+            seatNumber: a.seat_booking?.seat?.seat_number || a.seat_number || a.seat?.seat_number || 'â€”',
             floorName: a.seat_booking?.seat?.floor?.name || a.seat?.floor?.name || 'Main Hall',
-            date: a.date ? fmtDate(a.date) : '—',
+            date: a.date ? fmtDate(a.date) : 'â€”',
             checkInTime: checkInStr,
             checkOutTime: checkOutStr,
             totalMinutes: mins,
@@ -1484,8 +1504,8 @@ const generateOnScreenReport = async () => {
         const res = await librarianAPI.getSeats();
         const list = Array.isArray(res) ? res : [];
         items = list.map((s: any) => ({
-          col1: s.floor?.name || '—',
-          col2: s.seat_number || '—',
+          col1: s.floor?.name || 'â€”',
+          col2: s.seat_number || 'â€”',
           col3: `${s.has_computer ? 'PC' : ''} ${s.near_window ? 'Window' : ''} ${s.socket_count > 0 ? 'Power' : ''}`.trim() || 'Standard',
           calculatedStatus: s.status
         }));
@@ -1509,10 +1529,10 @@ const generateOnScreenReport = async () => {
           const resolutionDate = isResolvedOrClosed ? new Date(t.updated_at) : null;
           const resolutionDateStr = resolutionDate
             ? resolutionDate.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' + resolutionDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })
-            : '—';
+            : 'â€”';
 
           // Total Resolution Time
-          let resolutionTimeStr = '—';
+          let resolutionTimeStr = 'â€”';
           if (isResolvedOrClosed && resolutionDate) {
             const diffMs = resolutionDate.getTime() - submitted.getTime();
             const diffMinsTotal = Math.max(0, Math.floor(diffMs / (1000 * 60)));
@@ -1550,12 +1570,12 @@ const generateOnScreenReport = async () => {
 
           return {
             id: `TKT-${t.id}`,
-            studentName: t.user?.name || '—',
-            crn: t.user?.crn || '—',
+            studentName: t.user?.name || 'â€”',
+            crn: t.user?.crn || 'â€”',
             complaintId: `TKT-${t.id}`,
             submittedDate: submitted.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' + submitted.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
             priority: t.priority ? t.priority.charAt(0).toUpperCase() + t.priority.slice(1) : 'Medium',
-            subject: t.subject || '—',
+            subject: t.subject || 'â€”',
             status: displayStatus,
             rawStatus: t.status || 'open',
             rawPriority: t.priority || 'medium',
@@ -1577,13 +1597,13 @@ const generateOnScreenReport = async () => {
           return {
             id: `BK-${b.id}`,
             bookId: `BK-${b.id}`,
-            title: b.title || '—',
-            author: b.author || '—',
-            isbn: b.isbn || '—',
+            title: b.title || 'â€”',
+            author: b.author || 'â€”',
+            isbn: b.isbn || 'â€”',
             category: b.category || 'General',
             type: b.type ? (b.type.charAt(0).toUpperCase() + b.type.slice(1)) : 'Physical',
-            publisher: b.publisher || '—',
-            pubYear: b.publication_year || '—',
+            publisher: b.publisher || 'â€”',
+            pubYear: b.publication_year || 'â€”',
             copiesTotal: totalCopies,
             copiesAvailable: availCopies,
             copiesBorrowed: borrowedCopies,
@@ -1636,10 +1656,10 @@ const generateOnScreenReport = async () => {
           return {
             id: `EV-${e.id}`,
             eventId: `EV-${e.id}`,
-            title: e.title || '—',
+            title: e.title || 'â€”',
             type: e.type || e.event_type || 'Workshop',
-            date: e.date ? fmtDate(e.date) : '—',
-            time: `${e.start_time || '—'} - ${e.end_time || '—'}`,
+            date: e.date ? fmtDate(e.date) : 'â€”',
+            time: `${e.start_time || 'â€”'} - ${e.end_time || 'â€”'}`,
             venue: e.venue || e.location || 'Campus Main',
             capacity: capacity,
             capacityStr: capacityStr,
@@ -2172,7 +2192,7 @@ const buildPremiumHTML = (report: any) => {
           <td>
             First Response: ${row.responseDate}<br/>
             Resolved: ${row.resolutionDate}<br/>
-            ${row.resolutionTime !== '—' ? `<span style="color:#059669;font-weight:bold;">Time Taken: ${row.resolutionTime}</span>` : ''}
+            ${row.resolutionTime !== 'â€”' ? `<span style="color:#059669;font-weight:bold;">Time Taken: ${row.resolutionTime}</span>` : ''}
           </td>
           <td>${statusBadgeHtml(row.status)}</td>
         </tr>
@@ -2214,13 +2234,13 @@ const buildPremiumHTML = (report: any) => {
             <span style="color:#64748b;font-size:8px;">CRN: ${row.crn}</span>
           </td>
           <td>
-            <strong>${row.seatNumber !== '—' ? 'Seat ' + row.seatNumber : 'General Access'}</strong><br/>
+            <strong>${row.seatNumber !== 'â€”' ? 'Seat ' + row.seatNumber : 'General Access'}</strong><br/>
             <span style="color:#64748b;font-size:8px;">${row.floorName}</span>
           </td>
           <td>${row.date}</td>
           <td>
             <span style="color:#059669;font-weight:bold;">In: ${row.checkInTime}</span><br/>
-            ${row.checkOutTime !== '—' ? `<span style="color:#dc2626;font-weight:bold;">Out: ${row.checkOutTime}</span>` : '<span style="color:#059669;font-weight:bold;">Present Now</span>'}
+            ${row.checkOutTime !== 'â€”' ? `<span style="color:#dc2626;font-weight:bold;">Out: ${row.checkOutTime}</span>` : '<span style="color:#059669;font-weight:bold;">Present Now</span>'}
           </td>
           <td><strong>${row.formattedDuration}</strong></td>
           <td><span style="font-size:8px;font-weight:bold;padding:2px 6px;border-radius:4px;${row.isManual ? 'background:#fef3c7;color:#b45309;' : 'background:#dbeafe;color:#1d4ed8;'}">${row.markType}</span></td>
@@ -2236,7 +2256,7 @@ const buildPremiumHTML = (report: any) => {
           </td>
           <td>
             <strong>${row.author}</strong><br/>
-            <span style="color:#64748b;font-size:8px;">${row.publisher} ${row.pubYear !== '—' ? `(${row.pubYear})` : ''}</span>
+            <span style="color:#64748b;font-size:8px;">${row.publisher} ${row.pubYear !== 'â€”' ? `(${row.pubYear})` : ''}</span>
           </td>
           <td>
             <strong>${row.category}</strong><br/>
@@ -2310,7 +2330,7 @@ const buildPremiumHTML = (report: any) => {
 
         <div class="header-container">
           <div class="logo-area">
-            <div class="logo-icon">📚</div>
+            <div class="logo-icon">ðŸ“š</div>
             <div>
               <h2 class="lib-title">${report.libraryInfo?.name}</h2>
               <div class="lib-meta">${report.libraryInfo?.address || 'SmartLib Campus'} &bull; Phone: ${report.libraryInfo?.contact_info?.phone || 'N/A'} &bull; Email: ${report.libraryInfo?.contact_info?.email || 'N/A'}</div>
@@ -2383,7 +2403,7 @@ const buildPremiumCSV = (report: any) => {
     });
   } else if (report.type === 'book_reservations') {
     processedItems.value.forEach((row: any) => {
-      csv += `"${row.studentName} (CRN: ${row.crn})","${row.bookTitle} (ISBN: ${row.isbn})","Res:${row.reservationDate} Appr:${row.approvalDate} Pickup:${row.pickupDate} Return:${row.returnDate}","Req:${row.requestedDays} Act:${row.actualBorrowedDays} Early/Late:${row.daysEarlyLate}","${row.approvedBy}","Reservation:${row.reservationStatus} TimeAnalysis:${row.returnStatusToShow || '—'}"\n`;
+      csv += `"${row.studentName} (CRN: ${row.crn})","${row.bookTitle} (ISBN: ${row.isbn})","Res:${row.reservationDate} Appr:${row.approvalDate} Pickup:${row.pickupDate} Return:${row.returnDate}","Req:${row.requestedDays} Act:${row.actualBorrowedDays} Early/Late:${row.daysEarlyLate}","${row.approvedBy}","Reservation:${row.reservationStatus} TimeAnalysis:${row.returnStatusToShow || 'â€”'}"\n`;
     });
   } else if (report.type === 'complaints') {
     processedItems.value.forEach((row: any) => {
@@ -2391,7 +2411,7 @@ const buildPremiumCSV = (report: any) => {
     });
   } else if (report.type === 'attendance') {
     processedItems.value.forEach((row: any) => {
-      csv += `"${row.studentName} (CRN: ${row.crn})","${row.seatNumber !== '—' ? 'Seat ' + row.seatNumber : 'General Access'} (${row.floorName})","${row.date}","In:${row.checkInTime} Out:${row.checkOutTime}","${row.formattedDuration}","${row.markType}","${row.calculatedStatus}"\n`;
+      csv += `"${row.studentName} (CRN: ${row.crn})","${row.seatNumber !== 'â€”' ? 'Seat ' + row.seatNumber : 'General Access'} (${row.floorName})","${row.date}","In:${row.checkInTime} Out:${row.checkOutTime}","${row.formattedDuration}","${row.markType}","${row.calculatedStatus}"\n`;
     });
   } else if (report.type === 'books') {
     processedItems.value.forEach((row: any) => {
@@ -2446,7 +2466,6 @@ const scheduleModal = reactive({
   reportType: 'bookings',
   frequency: 'daily',
   format: 'pdf',
-  recipient: '',
   time: '08:00',
 });
 
@@ -2454,26 +2473,24 @@ const openScheduleModalFromConfig = () => {
   scheduleModal.reportType = filters.category;
   scheduleModal.frequency = 'daily';
   scheduleModal.format = 'pdf';
-  scheduleModal.recipient = user.value?.email || '';
   scheduleModal.time = '08:00';
   scheduleModal.show = true;
 };
 
 const saveSchedule = async () => {
-  if (!scheduleModal.recipient) {
-    showError('Email Required', 'Recipient email is required for delivery scheduling.');
-    return;
-  }
   try {
-    await librarianAPI.createScheduledReport({
+    const res = await librarianAPI.createScheduledReport({
       report_type: scheduleModal.reportType,
       frequency: scheduleModal.frequency,
       format: scheduleModal.format,
-      recipient_email: scheduleModal.recipient,
       send_time: scheduleModal.time,
     });
     scheduleModal.show = false;
-    showSuccess('Automation Saved', `${scheduleModal.frequency.toUpperCase()} report automation for ${scheduleModal.reportType} configured & available for Super Admin.`);
+    const targetEmail = res.super_admin?.email || superAdminInfo.value?.email || 'Super Admin';
+    showSuccess(
+      'Automation Scheduled',
+      `${scheduleModal.frequency.toUpperCase()} report automation for ${scheduleModal.reportType} configured & delivered to Super Admin (${targetEmail}).`
+    );
     await loadScheduled();
   } catch (err: any) {
     showError('Save Failed', err.response?.data?.message || 'Failed to save schedule.');
@@ -2502,19 +2519,19 @@ const deleteScheduled = async (sr: any) => {
 
 // ---------- Utility Formatters ----------
 const fmtDate = (d: any) => {
-  if (!d) return '—';
+  if (!d) return 'â€”';
   const dt = new Date(d);
   return isNaN(dt.getTime()) ? String(d) : dt.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
 const fmtTime12 = (d: any) => {
-  if (!d) return '—';
+  if (!d) return 'â€”';
   const dt = new Date(d);
   return isNaN(dt.getTime()) ? String(d) : dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
 };
 
 const fmtTimeStr = (time: string) => {
-  if (!time) return '—';
+  if (!time) return 'â€”';
   if (time.includes('T')) return fmtTime12(time);
   try {
     const [hours, minutes] = time.split(':');

@@ -13,18 +13,65 @@ class BookController extends Controller
     {
         $query = Book::with('library');
 
+        $user = $request->user();
+
+        // 1. Explicit Library Filter
+        if ($request->filled('library_id') && (int)$request->input('library_id') > 0) {
+            $libId = (int)$request->input('library_id');
+            $query->where(function($q) use ($libId) {
+                $q->where('library_id', $libId)
+                  ->orWhereNull('library_id');
+            });
+        } elseif (($request->filled('lat') && $request->filled('lng')) || ($request->filled('latitude') && $request->filled('longitude'))) {
+            $lat = (float) ($request->input('lat', $request->input('latitude')));
+            $lng = (float) ($request->input('lng', $request->input('longitude')));
+            $radius = (float) ($request->input('radius_km', $request->input('radius', 50)));
+
+            // Find nearby active library IDs using Haversine formula
+            $nearbyLibIds = \App\Models\Library::where('is_active', true)
+                ->whereNotNull('latitude')
+                ->whereNotNull('longitude')
+                ->select('id')
+                ->selectRaw("
+                    ( 6371 * acos( LEAST(1.0, GREATEST(-1.0, 
+                        cos( radians(?) ) *
+                        cos( radians( latitude ) ) *
+                        cos( radians( longitude ) - radians(?) ) +
+                        sin( radians(?) ) *
+                        sin( radians( latitude ) )
+                    )) ) ) AS distance_km
+                ", [$lat, $lng, $lat])
+                ->having('distance_km', '<=', $radius)
+                ->orderBy('distance_km')
+                ->pluck('id');
+
+            if ($nearbyLibIds->isNotEmpty()) {
+                $query->where(function($q) use ($nearbyLibIds) {
+                    $q->whereIn('library_id', $nearbyLibIds)
+                      ->orWhereNull('library_id')
+                      ->orWhere('type', 'digital');
+                });
+            }
+        }
+
         // Filter by type
-        if ($request->has('type')) {
+        if ($request->has('type') && !empty($request->type)) {
             $query->where('type', $request->type);
         }
 
         // Filter by category
-        if ($request->has('category')) {
+        if ($request->has('category') && !empty($request->category)) {
             $query->where('category', $request->category);
         }
 
+        // Filter by favorites
+        if ($request->has('favorites') && filter_var($request->favorites, FILTER_VALIDATE_BOOLEAN) && $user) {
+            $favBookIds = \App\Models\BookFavorite::where('user_id', $user->id)->pluck('book_id');
+            $query->whereIn('id', $favBookIds);
+        }
+
         // Search
-        if ($request->has('search')) {
+        if ($request->has('search') && !empty($request->search)) {
             $query->where(function($q) use ($request) {
                 $q->where('title', 'like', '%' . $request->search . '%')
                   ->orWhere('author', 'like', '%' . $request->search . '%')
@@ -34,7 +81,29 @@ class BookController extends Controller
 
         $books = $query->orderBy('title')->get();
 
-        $data = $books->map(function ($book) {
+        $userFavIds = $user ? \App\Models\BookFavorite::where('user_id', $user->id)->pluck('book_id')->toArray() : [];
+
+        $data = $books->map(function ($book) use ($userFavIds) {
+            $digitalFile = null;
+            if ($book->digital_access) {
+                if (is_array($book->digital_access) && isset($book->digital_access['file_url'])) {
+                    $digitalFile = $book->digital_access['file_url'];
+                } elseif (is_string($book->digital_access)) {
+                    $digitalFile = $book->digital_access;
+                }
+            }
+            if ($digitalFile) {
+                if (!filter_var($digitalFile, FILTER_VALIDATE_URL)) {
+                    $clean = ltrim(preg_replace('/^\/?storage\/?/', '', $digitalFile), '/');
+                    $digitalFile = url('storage/' . $clean);
+                }
+            }
+
+            $activeRes = $book->reservations()->whereIn('status', ['pending', 'approved', 'collected', 'overdue'])->count();
+            $copiesTotal = $book->type === 'physical' ? max(1, (int)($book->copies_total ?: 1)) : 0;
+            $copiesAvailable = $book->type === 'physical' ? max(0, $copiesTotal - $activeRes) : 999;
+            $isAvailable = $book->type === 'digital' || $copiesAvailable > 0;
+
             return [
                 'id' => $book->id,
                 'title' => $book->title,
@@ -45,12 +114,31 @@ class BookController extends Controller
                 'cover_url' => $book->cover_url,
                 'type' => $book->type,
                 'category' => $book->category,
-                'availability' => $book->availability,
-                'borrowing_period' => $book->borrowing_period,
+                'availability' => $isAvailable ? 'available' : 'reserved',
+                'is_available' => $isAvailable,
+                'is_favorite' => in_array($book->id, $userFavIds),
+                'copies_total' => $copiesTotal,
+                'total_copies' => $copiesTotal,
+                'copies_available' => $copiesAvailable,
+                'available_copies' => $copiesAvailable,
+                'active_reservations' => $activeRes,
+                'location' => $book->location,
+                'publisher' => $book->publisher,
+                'publication_year' => $book->publication_year,
+                'edition' => $book->edition,
+                'language' => $book->language,
+                'pages' => $book->pages,
+                'borrowing_period' => $book->borrowing_period ?: 14,
                 'digital_access' => $book->digital_access,
+                'digital_file_url' => $digitalFile,
                 'library' => $book->library ? [
                     'id' => $book->library->id,
                     'name' => $book->library->name,
+                    'address' => $book->library->address,
+                    'city' => $book->library->city,
+                    'phone' => $book->library->phone,
+                    'opening_time' => $book->library->opening_time,
+                    'closing_time' => $book->library->closing_time,
                 ] : null,
             ];
         });
@@ -58,10 +146,32 @@ class BookController extends Controller
         return response()->json($data);
     }
 
-    public function show($id)
+    public function show(Request $request, $id)
     {
         $book = Book::with('library')->findOrFail($id);
+        $user = $request->user();
         
+        $digitalFile = null;
+        if ($book->digital_access) {
+            if (is_array($book->digital_access) && isset($book->digital_access['file_url'])) {
+                $digitalFile = $book->digital_access['file_url'];
+            } elseif (is_string($book->digital_access)) {
+                $digitalFile = $book->digital_access;
+            }
+        }
+        if ($digitalFile) {
+            if (!filter_var($digitalFile, FILTER_VALIDATE_URL)) {
+                $clean = ltrim(preg_replace('/^\/?storage\/?/', '', $digitalFile), '/');
+                $digitalFile = url('storage/' . $clean);
+            }
+        }
+
+        $activeRes = $book->reservations()->whereIn('status', ['pending', 'approved', 'collected', 'overdue'])->count();
+        $copiesTotal = $book->type === 'physical' ? max(1, (int)($book->copies_total ?: 1)) : 0;
+        $copiesAvailable = $book->type === 'physical' ? max(0, $copiesTotal - $activeRes) : 999;
+        $isAvailable = $book->type === 'digital' || $copiesAvailable > 0;
+        $isFav = $user ? \App\Models\BookFavorite::where('user_id', $user->id)->where('book_id', $book->id)->exists() : false;
+
         $data = [
             'id' => $book->id,
             'title' => $book->title,
@@ -72,22 +182,93 @@ class BookController extends Controller
             'cover_url' => $book->cover_url,
             'type' => $book->type,
             'category' => $book->category,
-            'availability' => $book->availability,
-            'borrowing_period' => $book->borrowing_period,
+            'availability' => $isAvailable ? 'available' : 'reserved',
+            'is_available' => $isAvailable,
+            'is_favorite' => $isFav,
+            'copies_total' => $copiesTotal,
+            'total_copies' => $copiesTotal,
+            'copies_available' => $copiesAvailable,
+            'available_copies' => $copiesAvailable,
+            'active_reservations' => $activeRes,
+            'location' => $book->location,
+            'publisher' => $book->publisher,
+            'publication_year' => $book->publication_year,
+            'edition' => $book->edition,
+            'language' => $book->language,
+            'pages' => $book->pages,
+            'borrowing_period' => $book->borrowing_period ?: 14,
             'digital_access' => $book->digital_access,
+            'digital_file_url' => $digitalFile,
             'library' => $book->library ? [
                 'id' => $book->library->id,
                 'name' => $book->library->name,
+                'address' => $book->library->address,
+                'city' => $book->library->city,
+                'phone' => $book->library->phone,
+                'opening_time' => $book->library->opening_time,
+                'closing_time' => $book->library->closing_time,
             ] : null,
         ];
 
         return response()->json($data);
     }
 
+    public function toggleFavorite(Request $request, $id)
+    {
+        $user = $request->user();
+        $book = Book::findOrFail($id);
+
+        $fav = \App\Models\BookFavorite::where('user_id', $user->id)
+            ->where('book_id', $book->id)
+            ->first();
+
+        if ($fav) {
+            $fav->delete();
+            $isFav = false;
+        } else {
+            \App\Models\BookFavorite::create([
+                'user_id' => $user->id,
+                'book_id' => $book->id,
+            ]);
+            $isFav = true;
+        }
+
+        return response()->json([
+            'is_favorite' => $isFav,
+            'message' => $isFav ? 'Added to favorites' : 'Removed from favorites',
+        ]);
+    }
+
     public function reserve(Request $request, $id)
     {
         $user = $request->user();
         $book = Book::with('library')->findOrFail($id);
+
+        if ($book->type === 'physical') {
+            // Check if student already has an active reservation for this book
+            $alreadyReserved = BookReservation::where('user_id', $user->id)
+                ->where('book_id', $book->id)
+                ->whereIn('status', ['pending', 'approved', 'collected', 'overdue'])
+                ->exists();
+            if ($alreadyReserved) {
+                return response()->json([
+                    'message' => 'You already have an active reservation for this book.'
+                ], 400);
+            }
+
+            // Check if copies are available
+            $activeCount = $book->reservations()
+                ->whereIn('status', ['pending', 'approved', 'collected', 'overdue'])
+                ->count();
+            $totalCopies = max(1, (int)($book->copies_total ?: 1));
+
+            if ($activeCount >= $totalCopies) {
+                $book->syncAvailability();
+                return response()->json([
+                    'message' => 'All copies of this book are currently reserved. Please try again later.'
+                ], 400);
+            }
+        }
 
         // Location-based reservation restriction
         $library = $book->library;
@@ -179,10 +360,10 @@ class BookController extends Controller
 
         $sysMaxDays = (int)\App\Models\SystemSetting::get('max_book_reservation_days', 14);
         $maxDays = min($book->borrowing_period ?: $sysMaxDays, $sysMaxDays);
-        $request->validate([
-            'days' => 'nullable|integer|min:1|max:' . $maxDays,
-        ]);
-        $days = $request->input('days', $maxDays);
+        $rawDays = $request->input('days') ?? $request->input('duration_days') ?? $request->input('durationDays') ?? $maxDays;
+        $days = (int)$rawDays;
+        if ($days < 1) $days = 1;
+        if ($days > $maxDays) $days = $maxDays;
 
         $reservation = BookReservation::create([
             'user_id' => $user->id,
@@ -191,13 +372,33 @@ class BookController extends Controller
             'status' => 'pending',
         ]);
 
-        $book->update(['availability' => 'reserved']);
+        $book->syncAvailability();
 
         return response()->json([
             'message' => 'Book reservation request submitted successfully. Awaiting librarian approval.',
             'reservation' => $reservation,
-            'due_date' => $reservation->due_date->format('Y-m-d H:i:s')
+            'due_date' => $reservation->due_date->format('Y-m-d H:i:s'),
+            'book' => $book->fresh(),
         ], 201);
+    }
+
+    /**
+     * Cancel a pending book reservation
+     */
+    public function cancelReservation(Request $request, $id)
+    {
+        $user = $request->user();
+        $reservation = BookReservation::where('id', $id)
+            ->where('user_id', $user->id)
+            ->where('status', 'pending')
+            ->firstOrFail();
+
+        $reservation->update(['status' => 'rejected']);
+        $reservation->book->syncAvailability();
+
+        return response()->json([
+            'message' => 'Book reservation cancelled successfully.'
+        ]);
     }
 
     /**

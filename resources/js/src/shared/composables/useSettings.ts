@@ -16,7 +16,7 @@ const maxBookReservationDays = ref(14);
 const maxCheckinTimeMinutes = ref(15);
 const allowSeatExtensions = ref(true);
 const maxExtensionMinutes = ref(60);
-const queueHoldMinutes = ref(10);
+const queueHoldMinutes = ref(5);
 const overstayPenaltyEnabled = ref(true);
 
 export function useSettings() {
@@ -74,7 +74,7 @@ export function useSettings() {
                     maxExtensionMinutes.value = Number(response.data.max_extension_minutes) || 60;
                 }
                 if (response.data.queue_hold_minutes !== undefined) {
-                    queueHoldMinutes.value = Number(response.data.queue_hold_minutes) || 10;
+                    queueHoldMinutes.value = Number(response.data.queue_hold_minutes) || 5;
                 }
                 if (response.data.overstay_penalty_enabled !== undefined) {
                     overstayPenaltyEnabled.value = response.data.overstay_penalty_enabled === true || response.data.overstay_penalty_enabled === 'true' || response.data.overstay_penalty_enabled === 1 || response.data.overstay_penalty_enabled === '1';

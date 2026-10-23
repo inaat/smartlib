@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="p-6 space-y-6 font-outfit">
     <!-- Top Header -->
     <div class="flex flex-col md:flex-row md:items-center justify-between bg-white p-5 rounded-3xl shadow-sm border border-slate-100 gap-4 text-left">
@@ -12,7 +12,52 @@
         </div>
       </div>
 
-      <div class="flex items-center space-x-3">
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- Layout Mode Switcher (Individual / Study Tables / Cabins) -->
+        <div class="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 gap-1">
+          <button
+            type="button"
+            @click="changeLayoutMode('individual')"
+            :class="[
+              'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer',
+              activeLayoutMode === 'individual'
+                ? 'bg-white text-emerald-700 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
+            ]"
+          >
+            <Armchair class="w-3.5 h-3.5" />
+            <span>Individual</span>
+          </button>
+
+          <button
+            type="button"
+            @click="changeLayoutMode('tables')"
+            :class="[
+              'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer',
+              activeLayoutMode === 'tables'
+                ? 'bg-white text-emerald-700 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
+            ]"
+          >
+            <Grid class="w-3.5 h-3.5" />
+            <span>Study Tables</span>
+          </button>
+
+          <button
+            type="button"
+            @click="changeLayoutMode('cabins')"
+            :class="[
+              'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer',
+              activeLayoutMode === 'cabins'
+                ? 'bg-white text-emerald-700 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
+            ]"
+          >
+            <Building2 class="w-3.5 h-3.5" />
+            <span>Cabins</span>
+          </button>
+        </div>
+
         <!-- Table Size Dropdown Selector (Clean Dropdown - No TABLE LAYOUT CONFIG text!) -->
         <div v-if="activeLayoutMode === 'tables'" class="relative">
           <select 
@@ -20,14 +65,14 @@
             @change="onTableCapacityChange"
             class="appearance-none bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-700 py-2.5 pl-4 pr-9 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all shadow-xs"
           >
-            <option :value="2">2 Seats per Table</option>
-            <option :value="4">4 Seats per Table</option>
-            <option :value="6">6 Seats per Table</option>
-            <option :value="8">8 Seats per Table</option>
-            <option :value="10">10 Seats per Table</option>
-            <option :value="12">12 Seats per Table</option>
-            <option :value="14">14 Seats per Table</option>
-            <option :value="16">16 Seats per Table</option>
+            <option :value="2">2 Seats / Table</option>
+            <option :value="4">4 Seats / Table</option>
+            <option :value="6">6 Seats / Table</option>
+            <option :value="8">8 Seats / Table</option>
+            <option :value="10">10 Seats / Table</option>
+            <option :value="12">12 Seats / Table</option>
+            <option :value="14">14 Seats / Table</option>
+            <option :value="16">16 Seats / Table</option>
           </select>
           <ChevronDown class="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
         </div>
@@ -454,7 +499,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import {
-  RefreshCw, Plus, Armchair, Trash2, ChevronDown
+  RefreshCw, Plus, Armchair, Trash2, ChevronDown, Grid, Building2
 } from 'lucide-vue-next';
 import { librarianAPI } from '@/shared/services/api';
 import SeatLayoutRenderer from '@/shared/components/SeatLayout/SeatLayoutRenderer.vue';
@@ -531,15 +576,19 @@ const activeFloorId = computed(() => layoutRenderer.value?.activeFloorId || null
 const activeSectionId = computed(() => layoutRenderer.value?.activeSectionId || null);
 
 // Library dynamic seat layout mode synced across librarian and student panels
-const activeLayoutMode = ref(localStorage.getItem('smartlib_active_layout_mode') || 'tables');
+const activeLayoutMode = ref('individual');
 
-watch(activeLayoutMode, (newVal) => {
-  if (newVal) {
-    try {
-      localStorage.setItem('smartlib_active_layout_mode', newVal);
-    } catch (e) {}
+const changeLayoutMode = async (mode: string) => {
+  activeLayoutMode.value = mode;
+  try {
+    localStorage.setItem('smartlib_active_layout_mode', mode);
+    await librarianAPI.updateLibraryInfo({ seat_layout_mode: mode });
+    showSuccess('Layout Mode Updated', `Switched layout to ${mode === 'tables' ? 'Study Tables' : (mode === 'cabins' ? 'Personal Cabins' : 'Individual Seats')}`);
+  } catch (err: any) {
+    console.error('Failed to update library seat layout mode:', err);
+    showError('Error', 'Failed to update library seat layout mode');
   }
-}, { immediate: true });
+};
 
 // Cabin Features reactivity wrapper
 const cabinFeatures = computed({

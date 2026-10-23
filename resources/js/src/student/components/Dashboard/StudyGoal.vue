@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="bg-white rounded-3xl p-6 border border-slate-100/90 shadow-xs hover:shadow-md transition-all duration-300 overflow-hidden relative font-outfit text-left">
     <div class="relative z-10 flex flex-col space-y-5">
       <!-- Title & Header controls -->
@@ -397,7 +397,7 @@ const formattedRemainingHours = computed(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

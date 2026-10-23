@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div v-if="isOpen" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50" @click.self="$emit('close')">
     <div class="bg-white rounded-xl shadow-xl max-w-5xl w-full mx-4 overflow-hidden max-h-[92vh] flex flex-col border border-gray-200 animate-in fade-in zoom-in duration-200 font-outfit text-slate-700">
       
@@ -783,7 +783,7 @@ defineExpose({
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

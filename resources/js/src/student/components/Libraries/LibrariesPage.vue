@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="space-y-6 pb-12 font-outfit">
     <!-- Location Status Banner for Nearby Mode -->
     <div v-if="libraryFilterMode === 'nearby' && locationLoading" class="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-100 rounded-2xl p-5 flex items-center space-x-4 animate-fade-in text-left">
@@ -369,7 +369,7 @@ const allFacilities = computed(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

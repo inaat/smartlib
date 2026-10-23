@@ -117,9 +117,7 @@ class BookReservationController extends Controller
         ]);
 
         // Revert book availability
-        $reservation->book->update([
-            'availability' => 'available'
-        ]);
+        $reservation->book->syncAvailability();
 
         // Send notification to student
         \App\Models\Notification::send(
@@ -155,10 +153,8 @@ class BookReservationController extends Controller
             'returned_at' => now()
         ]);
 
-        // Update book availability
-        $reservation->book->update([
-            'availability' => 'available'
-        ]);
+        // Update book availability dynamically
+        $reservation->book->syncAvailability();
 
         return response()->json([
             'message' => 'Book return approved successfully',

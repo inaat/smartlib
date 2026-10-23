@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="fixed bottom-5 right-5 z-50 font-outfit">
     <!-- Floating Launcher Button -->
     <button
@@ -321,7 +321,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

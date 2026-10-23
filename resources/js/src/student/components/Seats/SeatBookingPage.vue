@@ -33,7 +33,7 @@
           :draggable="false"
           :layout-mode="effectiveLayoutMode"
           :tables-per-row="4"
-          :table-capacity="globalTableCapacity"
+          :table-capacity="library?.table_capacity || globalTableCapacity"
           :show-legend="false"
           @seat-click="handleSeatClick"
         />
@@ -68,8 +68,8 @@
               <UserX class="w-4.5 h-4.5 text-red-500 flex-shrink-0 mt-0.5" />
               <div>
                 <p class="text-xs text-red-700 font-bold leading-tight">Gender Restriction</p>
-                <p class="text-[11px] text-red-600 font-medium leading-normal mt-0.5 m-0">This section is restricted to another gender.
-                  
+                <p class="text-[11px] text-red-600 font-medium leading-normal mt-0.5 m-0">
+                  This section or subsection is restricted to another gender. Override requests cannot bypass gender rules.
                 </p>
               </div>
             </div>
@@ -106,12 +106,18 @@
                   <p v-else-if="userOverrideRequests.length > 0" class="text-[11px] font-bold text-amber-800 mt-1 m-0">
                      You have already submitted an override request ({{ userOverrideRequests[0]?.seat?.seat_number || userOverrideRequests[0]?.seat_id }}).
                   </p>
+                  <p v-else-if="!isOverrideEnabled" class="text-[11px] text-amber-700 mt-1 m-0">
+                    This seat is not available for {{ studentProfile?.ca_level || 'your' }} level students.
+                  </p>
+                  <p v-else class="text-[11px] text-amber-700 mt-1 m-0">
+                    You can submit a 1-day override request to the on-duty librarian.
+                  </p>
                 </div>
               </div>
 
-              <!-- Button for New Request ONLY when user has NOT submitted ANY request today -->
+              <!-- Button for New Request ONLY when user has NOT submitted ANY request today AND overrides are enabled -->
               <button 
-                v-if="userOverrideRequests.length === 0"
+                v-if="isOverrideEnabled && userOverrideRequests.length === 0 && !getSeatOverrideStatus(selectedSeat.id)"
                 @click="sendOverrideRequest"
                 :disabled="submitting"
                 class="w-full py-2.5 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-amber-600/10 flex items-center justify-center space-x-1.5 cursor-pointer disabled:opacity-50 active:scale-98"
@@ -427,7 +433,7 @@ onMounted(() => {
 });
 
 const effectiveLayoutMode = computed(() => {
-  return localStorage.getItem('smartlib_active_layout_mode') || library.value?.seat_layout_mode || 'tables';
+  return library.value?.seat_layout_mode || 'individual';
 });
 const showSuccessModal = ref(false);
 
@@ -715,6 +721,13 @@ const fetchSeats = async (isSilent = false) => {
     seats.value = response.seats;
     tables.value = response.tables || [];
 
+    if (selectedSeat.value && response.seats) {
+      const updatedSelected = response.seats.find((s: any) => s.id === selectedSeat.value.id);
+      if (updatedSelected) {
+        selectedSeat.value = { ...selectedSeat.value, ...updatedSelected };
+      }
+    }
+
     try {
       const overrides = await studentAPI.getStudentOverrideRequests();
       userOverrideRequests.value = overrides || [];
@@ -757,39 +770,57 @@ const getSubsectionName = (seat: any) => {
   return sub ? sub.name : '';
 };
 
+const isOverrideEnabled = computed(() => {
+  if (library.value?.override_requests_enabled === false) return false;
+  if (library.value?.allow_override_requests === false) return false;
+  return true;
+});
+
 const isGenderMismatch = (seat: any) => {
-  const section = sections.value.find(s => s.id === seat.section_id);
-  if (!section) return false;
-
-  const sub = section.subsections?.find((s: any) => s.id === seat.subsection_id);
-
-  let secGender = (sub?.gender && sub.gender !== 'mixed')
-    ? String(sub.gender).toLowerCase().trim()
-    : (section.gender && section.gender !== 'mixed')
-      ? String(section.gender).toLowerCase().trim()
-      : 'mixed';
-
-  const combinedName = `${section.name || ''} ${sub?.name || ''}`.toLowerCase();
-  if (combinedName.includes('girls') || combinedName.includes('girl') || combinedName.includes('female') || combinedName.includes('women')) {
-    secGender = 'female';
-  } else if (combinedName.includes('boys') || combinedName.includes('boy') || combinedName.includes('male') || combinedName.includes('men')) {
-    secGender = 'male';
-  }
-
-  if (secGender === 'mixed' || secGender === 'all') return false;
+  if (!seat) return false;
+  const section = sections.value.find((s: any) => s.id === seat.section_id);
+  const sub = section?.subsections?.find((s: any) => s.id === seat.subsection_id);
 
   const studentUser = user.value as any;
   const rawGender = studentUser?.gender || 'male';
   const userGender = String(rawGender).toLowerCase().trim();
 
-  const isMaleSection = ['male', 'boys', 'boy', 'men'].includes(secGender);
-  const isFemaleSection = ['female', 'girls', 'girl', 'women'].includes(secGender);
+  const isMaleUser = ['male', 'boys', 'boy', 'men', 'gents'].includes(userGender);
+  const isFemaleUser = ['female', 'girls', 'girl', 'women', 'ladies'].includes(userGender);
 
-  const isMaleUser = ['male', 'boys', 'boy', 'men'].includes(userGender);
-  const isFemaleUser = ['female', 'girls', 'girl', 'women'].includes(userGender);
+  let isFemaleOnly = false;
+  let isMaleOnly = false;
 
-  if (isMaleSection && !isMaleUser) return true;
-  if (isFemaleSection && !isFemaleUser) return true;
+  // 1. Check section explicit gender & name
+  if (section) {
+    const secGender = section.gender ? String(section.gender).toLowerCase().trim() : 'mixed';
+    const secName = (section.name || '').toLowerCase();
+
+    if (['female', 'girls', 'girl', 'women', 'ladies'].includes(secGender) ||
+        secName.includes('girls') || secName.includes('girl') || secName.includes('female') || secName.includes('women') || secName.includes('ladies')) {
+      isFemaleOnly = true;
+    } else if (['male', 'boys', 'boy', 'men', 'gents'].includes(secGender) ||
+        secName.includes('boys') || secName.includes('boy') || secName.includes('male') || secName.includes('men') || secName.includes('gents')) {
+      isMaleOnly = true;
+    }
+  }
+
+  // 2. Check subsection explicit gender & name
+  if (sub) {
+    const subGender = sub.gender ? String(sub.gender).toLowerCase().trim() : 'mixed';
+    const subName = (sub.name || '').toLowerCase();
+
+    if (['female', 'girls', 'girl', 'women', 'ladies'].includes(subGender) ||
+        subName.includes('girls') || subName.includes('girl') || subName.includes('female') || subName.includes('women') || subName.includes('ladies')) {
+      isFemaleOnly = true;
+    } else if (['male', 'boys', 'boy', 'men', 'gents'].includes(subGender) ||
+        subName.includes('boys') || subName.includes('boy') || subName.includes('male') || subName.includes('men') || subName.includes('gents')) {
+      isMaleOnly = true;
+    }
+  }
+
+  if (isFemaleOnly && !isFemaleUser) return true;
+  if (isMaleOnly && !isMaleUser) return true;
 
   return false;
 };
@@ -966,7 +997,7 @@ const confirmBooking = async () => {
           }
         }
       } else {
-        showError('Seat Restricted', `${data.message} You cannot request an override because there are still available seats assigned to your level (${data.user_level}).`);
+        showError('Seat Restricted', data.message || `This seat is restricted to ${data.seat_level || 'another'} level students and is not available for ${data.user_level || 'your'} level students.`);
       }
       return;
     }
@@ -1008,7 +1039,7 @@ const joinQueue = async () => {
           }
         }
       } else {
-        showError('Seat Restricted', `${data.message} You cannot request an override because there are still available seats assigned to your level (${data.user_level}).`);
+        showError('Seat Restricted', data.message || `This seat is restricted to ${data.seat_level || 'another'} level students and is not available for ${data.user_level || 'your'} level students.`);
       }
       return;
     }
@@ -1021,6 +1052,14 @@ const joinQueue = async () => {
 
 const sendOverrideRequest = async () => {
   if (!selectedSeat.value) return;
+  if (isGenderMismatch(selectedSeat.value)) {
+    showError('Gender Restriction', 'Gender restriction cannot be overridden. You can only request overrides within your allowed gender section.');
+    return;
+  }
+  if (!isOverrideEnabled.value) {
+    showError('Requests Disabled', 'Seat override requests are currently disabled for this library.');
+    return;
+  }
   submitting.value = true;
   try {
     await studentAPI.requestOverride(selectedSeat.value.id);
@@ -1057,7 +1096,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

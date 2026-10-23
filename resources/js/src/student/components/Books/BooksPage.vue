@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="space-y-6 font-outfit text-left">
     <!-- Search, Filters and Favorites Switch Header -->
     <div class="bg-gradient-to-r from-slate-50 to-white rounded-2xl shadow-sm border border-slate-200/60 p-5 font-outfit">
@@ -507,7 +507,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
 .font-outfit {
   font-family: 'Outfit', sans-serif;

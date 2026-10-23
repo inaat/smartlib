@@ -13,7 +13,10 @@ class DashboardController extends Controller
 {
     public function index(Request $request)
     {
-        $user = $request->user();
+        $user = $request->user() ?? auth('sanctum')->user() ?? auth()->user();
+        if (!$user) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
         SeatBooking::cancelExpiredBookings();
 
         $stats = [
@@ -157,23 +160,44 @@ class DashboardController extends Controller
         // Calculate current week hours (from start of current week)
         $startOfWeek = now()->startOfWeek();
         $currentWeekMinutes = SeatBooking::where('user_id', $user->id)
-            ->where('status', 'checked_out')
-            ->where('check_out_time', '>=', $startOfWeek)
+            ->whereIn('status', ['checked_out', 'completed', 'checked_in'])
+            ->where(function ($q) use ($startOfWeek) {
+                $q->where('check_out_time', '>=', $startOfWeek)
+                  ->orWhere('booking_time', '>=', $startOfWeek)
+                  ->orWhere('created_at', '>=', $startOfWeek);
+            })
             ->sum('total_minutes');
-        $weeklyHours = round($currentWeekMinutes / 60, 1);
+        
+        $attendanceWeekMinutes = \App\Models\Attendance::where('user_id', $user->id)
+            ->where('date', '>=', $startOfWeek->toDateString())
+            ->sum('total_minutes');
+
+        $effectiveWeekMinutes = max($currentWeekMinutes, $attendanceWeekMinutes);
+        $weeklyHours = round($effectiveWeekMinutes / 60, 1);
 
         // Calculate current month hours (from start of current month)
         $startOfMonth = now()->startOfMonth();
         $currentMonthMinutes = SeatBooking::where('user_id', $user->id)
-            ->where('status', 'checked_out')
-            ->where('check_out_time', '>=', $startOfMonth)
+            ->whereIn('status', ['checked_out', 'completed', 'checked_in'])
+            ->where(function ($q) use ($startOfMonth) {
+                $q->where('check_out_time', '>=', $startOfMonth)
+                  ->orWhere('booking_time', '>=', $startOfMonth)
+                  ->orWhere('created_at', '>=', $startOfMonth);
+            })
             ->sum('total_minutes');
-        $monthlyHours = round($currentMonthMinutes / 60, 1);
+
+        $attendanceMonthMinutes = \App\Models\Attendance::where('user_id', $user->id)
+            ->where('date', '>=', $startOfMonth->toDateString())
+            ->sum('total_minutes');
+
+        $effectiveMonthMinutes = max($currentMonthMinutes, $attendanceMonthMinutes);
+        $monthlyHours = round($effectiveMonthMinutes / 60, 1);
 
         $weeklyProgress = $weeklyGoal > 0 ? min(100, round(($weeklyHours / $weeklyGoal) * 100)) : 0;
         $monthlyProgress = $monthlyGoal > 0 ? min(100, round(($monthlyHours / $monthlyGoal) * 100)) : 0;
 
         return response()->json([
+            'success' => true,
             'stats' => $stats,
             'active_booking' => $activeBooking,
             'active_queue' => SmartQueue::with('seat.library')
@@ -202,18 +226,33 @@ class DashboardController extends Controller
 
     public function updateGoals(Request $request)
     {
-        $validated = $request->validate([
-            'weekly_goal_hours' => 'required|integer|min:1|max:168',
-            'monthly_goal_hours' => 'required|integer|min:1|max:720',
+        $request->validate([
+            'weekly_goal_hours' => 'nullable|integer|min:1|max:168',
+            'monthly_goal_hours' => 'nullable|integer|min:1|max:720',
+            'daily_goal_hours' => 'nullable|integer|min:1|max:24',
         ]);
 
         $user = $request->user();
-        $user->update([
-            'weekly_goal_hours' => $validated['weekly_goal_hours'],
-            'monthly_goal_hours' => $validated['monthly_goal_hours'],
-        ]);
+        $updates = [];
+
+        if ($request->has('weekly_goal_hours')) {
+            $updates['weekly_goal_hours'] = (int) $request->input('weekly_goal_hours');
+        } elseif ($request->has('daily_goal_hours')) {
+            $updates['weekly_goal_hours'] = min(168, (int) $request->input('daily_goal_hours') * 7);
+        }
+
+        if ($request->has('monthly_goal_hours')) {
+            $updates['monthly_goal_hours'] = (int) $request->input('monthly_goal_hours');
+        } elseif (isset($updates['weekly_goal_hours']) && !$user->monthly_goal_hours) {
+            $updates['monthly_goal_hours'] = min(720, $updates['weekly_goal_hours'] * 4);
+        }
+
+        if (!empty($updates)) {
+            $user->update($updates);
+        }
 
         return response()->json([
+            'success' => true,
             'message' => 'Study goals updated successfully',
             'weekly_goal_hours' => $user->weekly_goal_hours,
             'monthly_goal_hours' => $user->monthly_goal_hours,

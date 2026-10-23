@@ -17,14 +17,8 @@
         ]"
       >
         <!-- Logo -->
-        <router-link to="/" class="flex items-center space-x-2.5 group">
-          <div class="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
-            <BookOpen class="h-5 w-5" />
-          </div>
-          <div class="flex flex-col">
-            <span class="text-base font-bold text-slate-900 leading-none tracking-tight">SmartLib</span>
-            <span class="text-[10px] font-semibold text-blue-600 tracking-wider uppercase mt-0.5">Library Hub</span>
-          </div>
+        <router-link to="/" class="flex items-center group">
+          <img :src="appLogo || smartlibLogo" alt="SmartLib" class="h-9 sm:h-10 w-auto object-contain transition-transform group-hover:scale-105" />
         </router-link>
 
         <!-- Nav Links (Desktop) -->
@@ -960,11 +954,8 @@
           
           <!-- Column 1: Brand -->
           <div class="md:col-span-4 flex flex-col items-start text-left">
-            <router-link to="/" class="flex items-center space-x-2 mb-4 group">
-              <div class="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
-                <BookOpen class="h-5 w-5" />
-              </div>
-              <span class="text-base font-bold text-slate-900 leading-none tracking-tight">{{ appName }}</span>
+            <router-link to="/" class="flex items-center mb-4 group">
+              <img :src="appLogo || smartlibLogo" alt="SmartLib" class="h-8 sm:h-9 w-auto object-contain transition-transform group-hover:scale-105" />
             </router-link>
             <p class="text-xs text-slate-500 leading-relaxed max-w-sm mb-5 font-normal">
               {{ siteDescription }}
@@ -1030,8 +1021,9 @@
 import { ref, onMounted, computed } from 'vue';
 import { useSettings } from '@/shared/composables/useSettings';
 import heroMobileImg from '@/shared/assets/smartlib-hero-mobile.jpg';
+import smartlibLogo from '@/assets/smartlib-logo.png';
 
-const { appName, siteDescription, contactEmail, contactPhone } = useSettings();
+const { appName, appLogo, siteDescription, contactEmail, contactPhone } = useSettings();
 import { 
   BookOpen, 
   Sparkles, 

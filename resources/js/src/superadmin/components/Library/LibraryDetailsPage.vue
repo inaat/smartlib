@@ -77,9 +77,47 @@
                 {{ library.wifi_password }}
               </p>
             </div>
-            <div v-if="library.description" class="md:col-span-2">
+            <div class="md:col-span-2">
               <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">Description</h3>
-              <p class="text-gray-900 text-sm font-normal">{{ library.description }}</p>
+              <p class="text-gray-900 text-sm font-normal">{{ library.description || 'No description provided.' }}</p>
+
+              <!-- 2D Map preview banner in description -->
+              <div 
+                v-if="has2DMap" 
+                class="mt-4 p-3.5 bg-gradient-to-r from-purple-50/70 via-fuchsia-50/40 to-slate-50 border border-purple-100 rounded-xl flex items-center justify-between shadow-2xs"
+              >
+                <div class="flex items-center space-x-3.5">
+                  <div 
+                    class="w-12 h-12 rounded-xl overflow-hidden bg-white border border-purple-200 flex-shrink-0 cursor-pointer shadow-2xs group relative"
+                    @click="showMapModal = true"
+                    title="Click to view 2D map"
+                  >
+                    <img 
+                      :src="mapImageUrl" 
+                      alt="2D Floor Map" 
+                      class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300" 
+                    />
+                    <div class="absolute inset-0 bg-purple-950/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                      <Eye class="w-4 h-4 text-white" />
+                    </div>
+                  </div>
+                  <div>
+                    <div class="flex items-center space-x-2">
+                      <h4 class="text-xs font-bold text-slate-800">2D Library Floor Map</h4>
+                      <span class="px-2 py-0.5 text-[9px] font-bold bg-purple-100 text-purple-700 rounded-md uppercase tracking-wider">Map Available</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Click view to inspect seating zones, desks, and floor layout in detail.</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  @click="showMapModal = true"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-all cursor-pointer active:scale-95"
+                >
+                  <Eye class="w-3.5 h-3.5" />
+                  <span>View</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -295,11 +333,106 @@
         Back to Libraries
       </router-link>
     </div>
+
+    <!-- 2D Map Modal -->
+    <Teleport to="body">
+      <div 
+        v-if="showMapModal && mapImageUrl" 
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200 font-outfit"
+        @click.self="showMapModal = false"
+      >
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+          <!-- Modal Header -->
+          <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/80">
+            <div class="flex items-center space-x-3">
+              <div class="p-2 bg-purple-100 text-purple-700 rounded-xl">
+                <Map class="w-5 h-5" />
+              </div>
+              <div class="text-left">
+                <h3 class="text-base font-bold text-slate-800">2D Library Map</h3>
+                <p class="text-xs text-slate-500">{{ library.name }} - Floor Layout & Seat Map</p>
+              </div>
+            </div>
+            <div class="flex items-center space-x-2">
+              <div class="flex items-center bg-white rounded-xl border border-slate-200 p-1 space-x-1 shadow-xs">
+                <button 
+                  type="button"
+                  @click="zoomOut" 
+                  title="Zoom Out"
+                  class="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                >
+                  <ZoomOut class="w-4 h-4" />
+                </button>
+                <span class="text-xs font-mono font-semibold px-2 text-slate-600 min-w-[50px] text-center">{{ Math.round(mapZoom * 100) }}%</span>
+                <button 
+                  type="button"
+                  @click="zoomIn" 
+                  title="Zoom In"
+                  class="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                >
+                  <ZoomIn class="w-4 h-4" />
+                </button>
+                <button 
+                  type="button"
+                  @click="resetZoom" 
+                  title="Reset Zoom"
+                  class="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-slate-900 transition-colors text-xs font-semibold px-2 cursor-pointer"
+                >
+                  Reset
+                </button>
+              </div>
+              <a 
+                :href="mapImageUrl" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                title="Open full size in new tab"
+                class="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors border border-slate-200 bg-white"
+              >
+                <Maximize2 class="w-4 h-4" />
+              </a>
+              <button 
+                type="button"
+                @click="showMapModal = false"
+                class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              >
+                <X class="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+
+          <!-- Modal Body (Image Container) -->
+          <div class="flex-1 overflow-auto p-6 bg-slate-900/5 flex items-center justify-center min-h-[360px] max-h-[70vh]">
+            <div 
+              class="transition-transform duration-200 origin-center max-w-full"
+              :style="{ transform: `scale(${mapZoom})` }"
+            >
+              <img 
+                :src="mapImageUrl" 
+                alt="2D Library Map" 
+                class="max-w-full h-auto rounded-xl shadow-md border border-slate-200 select-none object-contain"
+              />
+            </div>
+          </div>
+
+          <!-- Modal Footer -->
+          <div class="px-6 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span>Admin view: 2D floor layout for desk zones and spatial navigation.</span>
+            <button 
+              type="button"
+              @click="showMapModal = false"
+              class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl font-semibold transition-colors cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, computed } from 'vue';
 import { useRoute } from 'vue-router';
 import {
   Building2,
@@ -317,7 +450,13 @@ import {
   Star,
   Trash2,
   MessageSquare,
-  RefreshCw
+  RefreshCw,
+  Map,
+  Eye,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  X
 } from 'lucide-vue-next';
 import { adminAPI } from '@/shared/services/api';
 import { useSwal } from '@/shared/composables/useSwal';
@@ -326,6 +465,35 @@ const { showConfirm, showSuccess, showError } = useSwal();
 const route = useRoute();
 const library = ref<any>(null);
 const loading = ref(true);
+
+const showMapModal = ref(false);
+const mapZoom = ref(1);
+
+const has2DMap = computed(() => {
+  const url = library.value?.library_map_url;
+  const raw = library.value?.library_map;
+  if (!url && !raw) return false;
+  if (url && url.includes('sample-library-map')) return false;
+  if (typeof raw === 'string' && raw.includes('sample-library-map')) return false;
+  return Boolean(url || raw);
+});
+
+const mapImageUrl = computed(() => {
+  if (!library.value) return '';
+  return library.value.library_map_url || (library.value.library_map ? '/storage/' + library.value.library_map : '');
+});
+
+const zoomIn = () => {
+  if (mapZoom.value < 3) mapZoom.value = Math.min(3, +(mapZoom.value + 0.25).toFixed(2));
+};
+
+const zoomOut = () => {
+  if (mapZoom.value > 0.5) mapZoom.value = Math.max(0.5, +(mapZoom.value - 0.25).toFixed(2));
+};
+
+const resetZoom = () => {
+  mapZoom.value = 1;
+};
 
 const reviewsLoading = ref(false);
 const reviewsData = ref({
