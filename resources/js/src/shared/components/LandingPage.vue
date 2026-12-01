@@ -1053,7 +1053,7 @@
                 <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
                   <div class="flex items-center gap-3.5 min-w-0">
                     <div class="h-10 w-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
-                      <Mail class="h-4.5 w-4.5" />
+                      <Headset class="h-4.5 w-4.5" />
                     </div>
                     <div class="min-w-0">
                       <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Support Email</p>
@@ -1311,6 +1311,7 @@ import {
   Smartphone,
   Download,
   Mail,
+  Headset,
   Phone,
   MessageSquare,
   Send,
