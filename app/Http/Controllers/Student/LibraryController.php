@@ -5,35 +5,29 @@ namespace App\Http\Controllers\Student;
 use App\Http\Controllers\Controller;
 use App\Models\Library;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class LibraryController extends Controller
 {
     /**
-     * Return libraries sorted by proximity to the given coordinates.
+     * Return active libraries within the requested radius sorted by proximity.
      * Accepts: lat, lng, radius_km (default 50)
      */
     public function nearby(Request $request)
     {
         \App\Models\SeatBooking::cancelExpiredBookings();
+        if (!$request->filled('lat') || !$request->filled('lng')) {
+            return response()->json([]);
+        }
+
         $lat  = (float) $request->query('lat');
         $lng  = (float) $request->query('lng');
-        $radius = (float) ($request->query('radius_km', 50));
+        $radius = max(0.0, (float) ($request->query('radius_km', 50)));
 
-        // Haversine formula via raw SQL
-        $libraries = Library::where('is_active', true)
+        $baseQuery = Library::where('is_active', true)
             ->whereNotNull('latitude')
             ->whereNotNull('longitude')
             ->with(['facilities', 'operatingHours'])
-            ->select('libraries.*')
-            ->selectRaw("
-                ( 6371 * acos( LEAST(1.0, GREATEST(-1.0, 
-                    cos( radians(?) ) *
-                    cos( radians( latitude ) ) *
-                    cos( radians( longitude ) - radians(?) ) +
-                    sin( radians(?) ) *
-                    sin( radians( latitude ) )
-                )) ) ) AS distance_km
-            ", [$lat, $lng, $lat])
             ->withCount([
                 'seats as totalSeats',
                 'seats as availableSeats' => function ($query) {
@@ -42,9 +36,46 @@ class LibraryController extends Controller
                 'seats as currentOccupancy' => function ($query) {
                     $query->where('status', 'occupied');
                 }
-            ])
-            ->orderBy('distance_km')
-            ->get();
+            ]);
+
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            $libraries = $baseQuery->get()->map(function ($library) use ($lat, $lng) {
+                $dLat = deg2rad((float) $library->latitude - $lat);
+                $dLng = deg2rad((float) $library->longitude - $lng);
+                $a = sin($dLat / 2) ** 2 +
+                    cos(deg2rad($lat)) * cos(deg2rad((float) $library->latitude)) * (sin($dLng / 2) ** 2);
+                $c = 2 * atan2(sqrt($a), sqrt(max(0.0, 1 - $a)));
+                $library->distance_km = 6371 * $c;
+                return $library;
+            });
+
+            if ($radius > 0) {
+                $libraries = $libraries->filter(fn ($lib) => $lib->distance_km <= $radius);
+            }
+
+            $libraries = $libraries->sortBy('distance_km')->values();
+        } else {
+            // Haversine formula via raw SQL
+            $query = $baseQuery
+                ->select('libraries.*')
+                ->selectRaw("
+                    ( 6371 * acos( LEAST(1.0, GREATEST(-1.0, 
+                        cos( radians(?) ) *
+                        cos( radians( latitude ) ) *
+                        cos( radians( longitude ) - radians(?) ) +
+                        sin( radians(?) ) *
+                        sin( radians( latitude ) )
+                    )) ) ) AS distance_km
+                ", [$lat, $lng, $lat]);
+
+            if ($radius > 0) {
+                $query->having('distance_km', '<=', $radius);
+            }
+
+            $libraries = $query
+                ->orderBy('distance_km')
+                ->get();
+        }
 
         $daysOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 

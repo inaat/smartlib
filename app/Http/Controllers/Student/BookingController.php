@@ -477,24 +477,63 @@ class BookingController extends Controller
             $endTime = clone $closeAt;
         }
 
-        $booking = SeatBooking::create([
-            'user_id' => $user->id,
-            'seat_id' => $seat->id,
-            'library_id' => $seat->floor->library_id,
-            'booking_time' => $bookingTime->toDateTimeString(),
-            'scheduled_end_time' => $endTime->toDateTimeString(),
-            'status' => 'booked',
-        ]);
+        try {
+            $booking = \Illuminate\Support\Facades\DB::transaction(function () use ($seat, $user, $bookingTime, $endTime, $activeNotifiedQueue) {
+                // Lock seat row
+                $lockedSeat = Seat::where('id', $seat->id)->lockForUpdate()->first();
+                if (!$lockedSeat || $lockedSeat->status === 'maintenance' || $lockedSeat->is_maintenance) {
+                    throw new \DomainException('This seat is currently under maintenance or unavailable.');
+                }
 
-        $seat->update(['status' => 'reserved']);
+                // Check active booking for user with lock
+                $hasActiveBooking = SeatBooking::where('user_id', $user->id)
+                    ->whereIn('status', ['booked', 'checked_in'])
+                    ->lockForUpdate()
+                    ->exists();
 
-        if (isset($activeNotifiedQueue) && $activeNotifiedQueue && $activeNotifiedQueue->user_id === $user->id) {
-            $activeNotifiedQueue->update(['status' => 'assigned']);
-        } else {
-            SmartQueue::where('user_id', $user->id)
-                ->where('seat_id', $seat->id)
-                ->whereIn('status', ['waiting', 'notified'])
-                ->update(['status' => 'assigned']);
+                if ($hasActiveBooking) {
+                    throw new \DomainException('You already have an active or pending booking. You cannot book multiple seats at once.');
+                }
+
+                // Check conflicting booking with lock
+                $conflict = SeatBooking::where('seat_id', $seat->id)
+                    ->whereIn('status', ['booked', 'checked_in'])
+                    ->whereNull('check_out_time')
+                    ->where(function($query) use ($bookingTime, $endTime) {
+                        $query->where('booking_time', '<', $endTime)
+                              ->where('scheduled_end_time', '>', $bookingTime);
+                    })
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($conflict) {
+                    throw new \DomainException('Seat is already booked for this time.');
+                }
+
+                $newBooking = SeatBooking::create([
+                    'user_id' => $user->id,
+                    'seat_id' => $seat->id,
+                    'library_id' => $seat->floor->library_id,
+                    'booking_time' => $bookingTime->toDateTimeString(),
+                    'scheduled_end_time' => $endTime->toDateTimeString(),
+                    'status' => 'booked',
+                ]);
+
+                $lockedSeat->update(['status' => 'reserved']);
+
+                if (isset($activeNotifiedQueue) && $activeNotifiedQueue && $activeNotifiedQueue->user_id === $user->id) {
+                    $activeNotifiedQueue->update(['status' => 'assigned']);
+                } else {
+                    SmartQueue::where('user_id', $user->id)
+                        ->where('seat_id', $seat->id)
+                        ->whereIn('status', ['waiting', 'notified'])
+                        ->update(['status' => 'assigned']);
+                }
+
+                return $newBooking;
+            });
+        } catch (\DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 400);
         }
 
         Notification::send(
@@ -557,19 +596,27 @@ class BookingController extends Controller
                     $scannedClean = trim($scannedQr);
                     foreach ($userBookings as $ub) {
                         $sQr = trim($ub->seat->qr_code ?? '');
-                        $sNum = trim($ub->seat->seat_number ?? '');
-                        if ($scannedClean === $sQr || 
-                            strcasecmp($scannedClean, $sNum) === 0 || 
-                            strcasecmp($scannedClean, 'Seat ' . $sNum) === 0 || 
-                            str_contains($scannedClean, $sNum) ||
-                            str_contains($scannedClean, 'seat-' . $ub->seat_id) ||
-                            str_contains($scannedClean, '-' . $ub->seat_id)) {
+                        if ($scannedClean === $sQr) {
+                            $matchedBooking = $ub;
+                            break;
+                        }
+                        $scannedData = json_decode(base64_decode($scannedQr), true);
+                        if (is_array($scannedData) && isset($scannedData['seat_id']) && (int)$scannedData['seat_id'] === (int)$ub->seat_id) {
                             $matchedBooking = $ub;
                             break;
                         }
                     }
+
+                    if (!$matchedBooking) {
+                        return response()->json([
+                            'message' => 'Scanned QR code does not match any of your active seat reservations.',
+                            'error_type' => 'qr_mismatch'
+                        ], 400);
+                    }
+                    $booking = $matchedBooking;
+                } else {
+                    $booking = $userBookings->first();
                 }
-                $booking = $matchedBooking ?? $userBookings->first();
             } else {
                 // 2. If no booked reservation, check SmartQueue
                 $queueEntry = SmartQueue::where('user_id', $user->id)
@@ -706,16 +753,7 @@ class BookingController extends Controller
                 $qrMatch = true;
             }
 
-            // 2. Direct seat number match (e.g. "4B", "Seat 4B", "Seat-4B")
-            if (!$qrMatch && !empty($seatNumberClean)) {
-                if (strcasecmp($scannedClean, $seatNumberClean) === 0 ||
-                    strcasecmp($scannedClean, "Seat " . $seatNumberClean) === 0 ||
-                    strcasecmp($scannedClean, "Seat-" . $seatNumberClean) === 0) {
-                    $qrMatch = true;
-                }
-            }
-
-            // 3. Base64 JSON comparison
+            // 2. Base64 JSON comparison (Cryptographic QR payload validation)
             if (!$qrMatch) {
                 $scannedData = json_decode(base64_decode($scannedQr), true);
                 $seatData = json_decode(base64_decode($seatQr), true);
@@ -730,21 +768,9 @@ class BookingController extends Controller
                         )
                     );
                 } elseif ($scannedData && is_array($scannedData)) {
-                    if (isset($scannedData['seat_number']) && strcasecmp($scannedData['seat_number'], $seatNumberClean) === 0) {
-                        $qrMatch = true;
-                    }
                     if (isset($scannedData['seat_id']) && (int)$scannedData['seat_id'] === (int)$booking->seat_id) {
                         $qrMatch = true;
                     }
-                }
-            }
-
-            // 4. Substring / identifier check
-            if (!$qrMatch) {
-                if (str_contains($scannedClean, 'seat-' . $booking->seat_id) ||
-                    str_contains($scannedClean, '-' . $booking->seat_id) ||
-                    str_contains($scannedClean, $seatClean)) {
-                    $qrMatch = true;
                 }
             }
 
@@ -908,6 +934,13 @@ class BookingController extends Controller
         }
 
         $booking = SeatBooking::findOrFail($id);
+
+        $maxExtensionsAllowed = (int)\App\Models\SystemSetting::get('max_extensions_per_booking', 3);
+        if ($maxExtensionsAllowed > 0 && ($booking->extension_count ?? 0) >= $maxExtensionsAllowed) {
+            return response()->json([
+                'message' => "You have reached the maximum allowed extensions ({$maxExtensionsAllowed}) for this booking session."
+            ], 400);
+        }
 
         if ($booking->user_id !== $request->user()->id) {
             return response()->json(['message' => 'Unauthorized'], 403);

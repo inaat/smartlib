@@ -102,6 +102,13 @@ class ScheduledReportController extends Controller
 
     public function downloadReport(GeneratedReport $generatedReport)
     {
+        $user = auth()->user();
+        if (!in_array($user->role, ['super_admin', 'owner'])) {
+            if ($user->library_id && $generatedReport->library_id !== $user->library_id) {
+                return response()->json(['error' => 'Unauthorized access to this report.'], 403);
+            }
+        }
+
         if ($generatedReport->file_path && Storage::disk('public')->exists($generatedReport->file_path)) {
             $path = Storage::disk('public')->path($generatedReport->file_path);
             $mime = $generatedReport->format === 'pdf' ? 'application/pdf' : 'text/csv';

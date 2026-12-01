@@ -474,8 +474,8 @@ export const adminAPI = {
     return response.data;
   },
 
-  async resetSettings() {
-    const response = await api.post('/admin/settings/reset');
+  async toggleSetting(key: string) {
+    const response = await api.post('/admin/settings/toggle', { key });
     return response.data;
   },
 

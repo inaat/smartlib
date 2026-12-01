@@ -226,6 +226,15 @@ class SeatController extends Controller
 
         // Get library from floor
         $floor = \App\Models\Floor::findOrFail($validated['floor_id']);
+
+        // Ensure floor belongs to librarian's library if not super_admin/owner
+        if (!in_array($user->role, ['super_admin', 'owner']) && $floor->library_id !== $user->library_id) {
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return response()->json(['message' => 'Unauthorized. Floor does not belong to your assigned library.'], 403);
+            }
+            return back()->withErrors(['floor_id' => 'Unauthorized. Floor does not belong to your assigned library.']);
+        }
+
         $library = $floor->library;
 
         // Check floor capacity
@@ -274,6 +283,28 @@ class SeatController extends Controller
         $validated['qr_generated_at'] = now();
 
         $seat = Seat::create($validated);
+
+        // Keep parent section total_seats synchronized with actual seat count
+        if (!empty($seat->section_id)) {
+            $section = \App\Models\SeatSection::find($seat->section_id);
+            if ($section) {
+                $actualCount = Seat::where('section_id', $section->id)->count();
+                if ($section->total_seats < $actualCount) {
+                    $section->update(['total_seats' => $actualCount]);
+                }
+            }
+        }
+
+        // Keep subsection total_seats synchronized with actual seat count
+        if (!empty($seat->subsection_id)) {
+            $sub = \App\Models\SeatSubsection::find($seat->subsection_id);
+            if ($sub) {
+                $subCount = Seat::where('subsection_id', $sub->id)->count();
+                if ($sub->total_seats < $subCount) {
+                    $sub->update(['total_seats' => $subCount]);
+                }
+            }
+        }
 
         // Generate QR image
         try {
@@ -395,7 +426,28 @@ class SeatController extends Controller
             }
         }
 
+        $sectionId = $seat->section_id;
+        $subsectionId = $seat->subsection_id;
+
         $seat->delete();
+
+        // Keep parent section total_seats synchronized if seats are removed
+        if ($sectionId) {
+            $section = \App\Models\SeatSection::find($sectionId);
+            if ($section) {
+                $actualCount = Seat::where('section_id', $section->id)->count();
+                $section->update(['total_seats' => $actualCount]);
+            }
+        }
+
+        // Keep subsection total_seats synchronized if seats are removed
+        if ($subsectionId) {
+            $sub = \App\Models\SeatSubsection::find($subsectionId);
+            if ($sub) {
+                $subCount = Seat::where('subsection_id', $sub->id)->count();
+                $sub->update(['total_seats' => $subCount]);
+            }
+        }
 
         // Return JSON for API requests
         if (request()->expectsJson() || request()->is('api/*')) {
@@ -427,10 +479,18 @@ class SeatController extends Controller
             'seats.*.seat_number' => 'nullable|string',
         ]);
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($validated) {
+        $user = Auth::user();
+        $isGlobalAdmin = in_array($user->role, ['super_admin', 'owner']);
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $user, $isGlobalAdmin) {
             foreach ($validated['seats'] as $seatData) {
-                $seat = Seat::find($seatData['id']);
+                $seat = Seat::with('floor')->find($seatData['id']);
                 if ($seat) {
+                    // Prevent modifying seats of other libraries
+                    if (!$isGlobalAdmin && ($seat->floor?->library_id !== $user->library_id)) {
+                        continue;
+                    }
+
                     $updateData = [];
                     if (array_key_exists('position_x', $seatData)) $updateData['position_x'] = $seatData['position_x'];
                     if (array_key_exists('position_y', $seatData)) $updateData['position_y'] = $seatData['position_y'];

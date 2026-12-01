@@ -1,0 +1,7 @@
+
+.fade-enter-active[data-v-f433142d], .fade-leave-active[data-v-f433142d] {
+  transition: opacity 0.2s ease;
+}
+.fade-enter-from[data-v-f433142d], .fade-leave-to[data-v-f433142d] {
+  opacity: 0;
+}

@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             SubscriptionPlanSeeder::class,
             BookSeeder::class,
             SystemSettingSeeder::class,
+            IcapDemoDataSeeder::class,
             // BookingSeeder::class,
             // EventSeeder::class,
             // ProductivitySeeder::class,

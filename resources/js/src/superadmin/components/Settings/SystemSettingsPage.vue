@@ -22,16 +22,6 @@
         </button>
 
         <button
-          @click="resetToDefaults"
-          :disabled="resetting || loading"
-          class="px-3.5 py-2 bg-rose-50 border border-rose-200/60 text-rose-700 hover:bg-rose-100 rounded-xl transition-all flex items-center space-x-2 text-xs font-bold shadow-sm disabled:opacity-50 cursor-pointer"
-          title="Reset all system settings back to default values"
-        >
-          <RotateCcw :class="['w-4 h-4 text-rose-600', resetting ? 'animate-spin' : '']" />
-          <span>{{ resetting ? 'Resetting...' : 'Reset Defaults' }}</span>
-        </button>
-
-        <button
           @click="saveAllSettings"
           :disabled="saving || loading"
           class="px-5 py-2 bg-purple-600 text-white hover:bg-purple-700 rounded-xl transition-all flex items-center space-x-2 text-xs font-bold shadow-md hover:shadow-lg disabled:opacity-50 cursor-pointer"
@@ -206,17 +196,15 @@ import {
   ShieldCheck,
   Bell,
   Sliders,
-  RotateCcw,
   BookOpen
 } from 'lucide-vue-next';
 import { adminAPI } from '@/shared/services/api';
 import { useSwal } from '@/shared/composables/useSwal';
 
-const { showSuccess, showError, showConfirm } = useSwal();
+const { showSuccess, showError } = useSwal();
 
 const loading = ref(true);
 const saving = ref(false);
-const resetting = ref(false);
 const activeGroup = ref('general');
 const settingsGroups = ref<Record<string, any[]>>({});
 
@@ -249,31 +237,6 @@ const saveAllSettings = async () => {
     showError('Save Failed', 'Failed to update system settings. Please try again.');
   } finally {
     saving.value = false;
-  }
-};
-
-const resetToDefaults = async () => {
-  const confirmed = await showConfirm(
-    'Reset All System Settings?',
-    'This will restore all system settings, rules, limits, and configurations back to default values. Are you sure?',
-    'Yes, Reset to Defaults'
-  );
-
-  if (!confirmed) return;
-
-  resetting.value = true;
-  try {
-    const res = await adminAPI.resetSettings();
-    settingsGroups.value = res.settings;
-    if (groupKeys.value.length > 0 && !groupKeys.value.includes(activeGroup.value)) {
-      activeGroup.value = groupKeys.value[0];
-    }
-    showSuccess('Reset Completed!', 'System settings have been reset to default values.');
-  } catch (error) {
-    console.error('Error resetting settings:', error);
-    showError('Reset Failed', 'Could not reset system settings to defaults.');
-  } finally {
-    resetting.value = false;
   }
 };
 

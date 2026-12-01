@@ -154,8 +154,13 @@ class SupportTicketController extends Controller
         
         // Only librarian or admin can change status of any ticket in their scope
         // Student can potentially close their own ticket
-        if ($user->role === 'student' && $supportTicket->user_id !== $user->id) {
-            return response()->json(['message' => 'Unauthorized'], 403);
+        if ($user->role === 'student') {
+            if ($supportTicket->user_id !== $user->id) {
+                return response()->json(['message' => 'Unauthorized'], 403);
+            }
+            if ($request->status !== 'closed') {
+                return response()->json(['message' => 'Students can only close their own support ticket.'], 403);
+            }
         }
 
         if ($user->role === 'librarian' && $supportTicket->library_id !== $user->library_id) {

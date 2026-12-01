@@ -77,6 +77,10 @@ class UserController extends Controller
             'phone' => 'nullable|string|max:20',
         ]);
 
+        if ($request->role === 'super_admin' && auth()->user()->role !== 'owner') {
+            return response()->json(['message' => 'Only the owner can create a super admin.'], 403);
+        }
+
         $crn = $request->crn;
         if ($request->role === 'librarian' && empty($crn)) {
             $lastLibrarian = User::where('role', 'librarian')
@@ -91,12 +95,6 @@ class UserController extends Controller
                 $nextNum = 1001;
             }
             $crn = (string)$nextNum;
-        }
-
-        // If an old soft-deleted user existed with this email or CRN, purge it completely
-        User::withTrashed()->where('email', $request->email)->forceDelete();
-        if ($crn) {
-            User::withTrashed()->where('crn', $crn)->forceDelete();
         }
 
         $status = $request->status ?? 'approved';
@@ -151,6 +149,15 @@ class UserController extends Controller
             'crn' => 'nullable|string|unique:users,crn,' . $user->id . ',id,deleted_at,NULL',
         ]);
 
+        if ($request->filled('role')) {
+            if ($user->id === auth()->id() && $request->role !== $user->role) {
+                return response()->json(['message' => 'You cannot change your own role.'], 403);
+            }
+            if ($request->role === 'super_admin' && auth()->user()->role !== 'owner') {
+                return response()->json(['message' => 'Only the owner can assign the super admin role.'], 403);
+            }
+        }
+
         $data = $request->only(['name', 'email', 'role', 'status', 'library_id', 'ca_level', 'gender', 'phone', 'crn']);
         if ($request->has('status')) {
             $data['is_active'] = ($request->status === 'approved');
@@ -176,11 +183,18 @@ class UserController extends Controller
 
     public function destroy(User $user)
     {
+        if ($user->id === auth()->id()) {
+            return response()->json(['message' => 'You cannot delete your own account.'], 403);
+        }
+
         if ($user->role === 'super_admin') {
+            if (auth()->user()->role !== 'owner') {
+                return response()->json(['message' => 'Only the owner can delete a super admin account.'], 403);
+            }
             User::purgeSuperAdmin($user);
         } else {
             $user->tokens()->delete();
-            $user->forceDelete();
+            $user->delete();
         }
 
         if (request()->expectsJson() || request()->is('api/*')) {

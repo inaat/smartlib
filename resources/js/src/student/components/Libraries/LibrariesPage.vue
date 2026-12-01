@@ -262,12 +262,9 @@ const handleSelectAllMode = () => {
 const fetchLibraries = async () => {
   loadingLibraries.value = true;
   try {
-    let data;
-    if (libraryFilterMode.value === 'nearby' && locationGranted.value && latitude.value && longitude.value) {
-      data = await studentAPI.getNearbyLibraries(latitude.value, longitude.value);
-    } else {
-      data = await studentAPI.getLibraries();
-    }
+    // Load all active libraries so the 1–100 km radius slider and closestLibrary hint
+    // operate smoothly while filteredLibraries strictly enforces distance_km <= maxDistance.
+    const data = await studentAPI.getLibraries();
     libraries.value = Array.isArray(data) ? data : [];
   } catch (error) {
     console.error('Failed to load libraries:', error);
@@ -302,6 +299,29 @@ const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: numbe
   return R * Math.acos(clamped);
 };
 
+const withClientDistance = (library: any) => {
+  if (
+    locationGranted.value &&
+    latitude.value !== null &&
+    longitude.value !== null &&
+    library.latitude !== null &&
+    library.latitude !== undefined &&
+    library.longitude !== null &&
+    library.longitude !== undefined
+  ) {
+    const libLat = Number(library.latitude);
+    const libLng = Number(library.longitude);
+    if (Number.isFinite(libLat) && Number.isFinite(libLng)) {
+      const dist = calculateDistance(latitude.value, longitude.value, libLat, libLng);
+      return {
+        ...library,
+        distance_km: Number(dist.toFixed(2)),
+      };
+    }
+  }
+  return library;
+};
+
 const filteredLibraries = computed(() => {
   // CRITICAL: Without location ON/granted in Nearby mode, return zero libraries!
   if (libraryFilterMode.value === 'nearby' && !locationGranted.value) {
@@ -309,16 +329,7 @@ const filteredLibraries = computed(() => {
   }
 
   // 1. Map libraries to compute distance_km reactively on the client side using live coordinates
-  let list = libraries.value.map(library => {
-    if (locationGranted.value && latitude.value && longitude.value && library.latitude && library.longitude) {
-      const dist = calculateDistance(latitude.value, longitude.value, Number(library.latitude), Number(library.longitude));
-      return {
-        ...library,
-        distance_km: Number(dist.toFixed(2))
-      };
-    }
-    return library;
-  });
+  const list = libraries.value.map(withClientDistance);
 
   // 2. Sort by distance if in nearby mode and location is granted
   if (libraryFilterMode.value === 'nearby' && locationGranted.value) {
@@ -348,13 +359,7 @@ const filteredLibraries = computed(() => {
 
 const closestLibrary = computed(() => {
   const sortedActive = libraries.value
-    .map(library => {
-      if (locationGranted.value && latitude.value && longitude.value && library.latitude && library.longitude) {
-        const dist = calculateDistance(latitude.value, longitude.value, Number(library.latitude), Number(library.longitude));
-        return { ...library, distance_km: Number(dist.toFixed(2)) };
-      }
-      return library;
-    })
+    .map(withClientDistance)
     .filter(lib => lib.distance_km !== undefined && lib.distance_km !== null)
     .sort((a, b) => (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity));
 

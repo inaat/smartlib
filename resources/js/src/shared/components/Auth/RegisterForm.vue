@@ -14,13 +14,30 @@
           <p class="text-slate-500 font-normal text-xs">Join {{ appName }} to start reserving your seats and books</p>
         </div>
 
-        <!-- Registration Disabled Alert -->
+        <!-- Registration Disabled Alert & Action State -->
         <transition name="fade">
-          <div v-if="!allowUserRegistration" class="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 flex items-start space-x-2.5 text-left">
-            <AlertCircle class="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
-            <div>
-              <h5 class="text-[11px] font-semibold text-amber-800 uppercase tracking-wide">Registration Disabled</h5>
-              <p class="text-xs text-amber-700 mt-0.5 leading-relaxed">Student self-registration is currently disabled by system administrator.</p>
+          <div v-if="!allowUserRegistration" class="mb-6 p-6 rounded-2xl bg-amber-50/90 border border-amber-200/90 text-left shadow-xs">
+            <div class="flex items-start space-x-3.5">
+              <div class="p-2.5 bg-amber-100 text-amber-700 rounded-xl flex-shrink-0 mt-0.5">
+                <AlertCircle class="h-5 w-5" />
+              </div>
+              <div class="flex-1">
+                <h4 class="text-sm font-bold text-amber-900">Student Self-Registration is Closed</h4>
+                <p class="text-xs text-amber-800 mt-1 leading-relaxed">
+                  Student self-registration is currently turned off by the system administrator. Public accounts cannot be registered at this time.
+                </p>
+                <div class="mt-4 pt-3.5 border-t border-amber-200/70 flex flex-col sm:flex-row sm:items-center gap-3">
+                  <router-link
+                    to="/login"
+                    class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold text-center transition-all shadow-sm"
+                  >
+                    Go to Sign In
+                  </router-link>
+                  <p v-if="contactEmail" class="text-[11px] text-amber-700">
+                    Need an account? Contact support at <a :href="'mailto:' + contactEmail" class="font-bold underline">{{ contactEmail }}</a>
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         </transition>
@@ -37,7 +54,7 @@
         </transition>
 
         <!-- Register Form -->
-        <form @submit.prevent="handleSubmit" class="space-y-3">
+        <form v-if="allowUserRegistration" @submit.prevent="handleSubmit" class="space-y-3">
           <!-- Full Name -->
           <div>
             <label for="name" class="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
@@ -353,7 +370,7 @@ import {
 
 const router = useRouter();
 const { register, checkUniqueness } = useAuth();
-const { appName, allowUserRegistration, requireStudentApproval, fetchPublicSettings } = useSettings();
+const { appName, allowUserRegistration, requireStudentApproval, contactEmail, fetchPublicSettings } = useSettings();
 
 const formData = reactive({
   name: '',
@@ -450,6 +467,12 @@ const validate = () => {
 };
 
 const handleSubmit = async () => {
+  if (!allowUserRegistration.value) {
+    errors.general = 'Student self-registration is currently disabled by administrator.';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
   Object.keys(errors).forEach(key => (errors[key] = undefined));
   const ne = validate();
   Object.assign(errors, ne);

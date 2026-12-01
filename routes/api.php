@@ -41,16 +41,16 @@ use App\Http\Controllers\Api\IcapChatbotController;
 */
 
 // Public routes
-Route::post('/auth/login', [AuthController::class, 'login'])->name('api.auth.login');
-Route::post('/auth/register', [AuthController::class, 'register'])->name('api.auth.register');
-Route::post('/auth/send-otp', [AuthController::class, 'sendOTP'])->name('api.auth.send-otp');
-Route::post('/auth/check-uniqueness', [AuthController::class, 'checkUniqueness'])->name('api.auth.check-uniqueness');
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('api.auth.login');
+Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:5,1')->name('api.auth.register');
+Route::post('/auth/send-otp', [AuthController::class, 'sendOTP'])->middleware('throttle:3,1')->name('api.auth.send-otp');
+Route::post('/auth/check-uniqueness', [AuthController::class, 'checkUniqueness'])->middleware('throttle:30,1')->name('api.auth.check-uniqueness');
 Route::get('/settings/public', [\App\Http\Controllers\Admin\SystemSettingController::class, 'publicSettings'])->name('api.settings.public');
 Route::get('/subscription-plans/public', [\App\Http\Controllers\Admin\SubscriptionPlanController::class, 'publicIndex'])->name('api.subscription-plans.public');
 
 // ICAP AI Assistant Routes
-Route::post('/icap-assistant/chat', [IcapChatbotController::class, 'chat'])->name('api.icap-assistant.chat');
-Route::get('/icap-assistant/suggestions', [IcapChatbotController::class, 'getSuggestions'])->name('api.icap-assistant.suggestions');
+Route::post('/icap-assistant/chat', [IcapChatbotController::class, 'chat'])->middleware('throttle:15,1')->name('api.icap-assistant.chat');
+Route::get('/icap-assistant/suggestions', [IcapChatbotController::class, 'getSuggestions'])->middleware('throttle:30,1')->name('api.icap-assistant.suggestions');
 
 // Protected routes
 Route::middleware('auth:sanctum')->group(function () {
@@ -63,6 +63,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/user', function (Request $request) {
         return response()->json($request->user());
     })->name('api.auth.user');
+
+    // Global Device Token Registration for Push Notifications (All Roles)
+    Route::post('/device-token', [ProfileController::class, 'updateDeviceToken'])->name('api.device-token');
+    Route::post('/student/device-token', [ProfileController::class, 'updateDeviceToken'])->name('api.student.device-token');
 
     // Student Routes
     Route::prefix('student')->middleware(['role:student'])->name('api.student.')->group(function () {
@@ -107,6 +111,7 @@ Route::middleware('auth:sanctum')->group(function () {
         
         // Book details and actions
         Route::get('/books/{book}', [StudentBook::class, 'show'])->name('books.show');
+        Route::get('/books/{book}/download', [StudentBook::class, 'downloadDigital'])->name('books.download');
         Route::post('/books/{book}/reserve', [StudentBook::class, 'reserve'])->name('books.reserve');
         Route::post('/books/{book}/favorite', [StudentBook::class, 'toggleFavorite'])->name('books.favorite');
 
@@ -122,6 +127,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/profile/loyalty-transactions', [ProfileController::class, 'loyaltyTransactions'])->name('profile.loyalty');
 
         // Notifications
+        Route::post('/device-token', [ProfileController::class, 'updateDeviceToken'])->name('device-token');
         Route::get('/notifications', [ProfileController::class, 'notifications'])->name('notifications');
         Route::post('/notifications/read-all', [ProfileController::class, 'markAllNotificationsRead'])->name('notifications.read-all');
         Route::post('/notifications/clear-all', [ProfileController::class, 'clearAllNotifications'])->name('notifications.clear-all');
@@ -186,7 +192,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/notifications/{notification}', [ProfileController::class, 'destroyNotification'])->name('notifications.destroy');
 
     // Admin Routes
-    Route::prefix('admin')->middleware(['role:super_admin|admin|librarian'])->name('api.admin.')->group(function () {
+    Route::prefix('admin')->middleware(['role:super_admin|admin|owner'])->name('api.admin.')->group(function () {
         // Dashboard
         Route::get('/dashboard', [AdminDashboard::class, 'index'])->name('dashboard');
         Route::get('/dashboard/stats', [AdminDashboard::class, 'stats'])->name('dashboard.stats');
@@ -273,7 +279,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/settings', [\App\Http\Controllers\Admin\SystemSettingController::class, 'index'])->name('settings.index');
         Route::put('/settings', [\App\Http\Controllers\Admin\SystemSettingController::class, 'update'])->name('settings.update');
         Route::post('/settings', [\App\Http\Controllers\Admin\SystemSettingController::class, 'store'])->name('settings.store');
-        Route::post('/settings/reset', [\App\Http\Controllers\Admin\SystemSettingController::class, 'resetDefaults'])->name('settings.reset');
+        Route::post('/settings/toggle', [\App\Http\Controllers\Admin\SystemSettingController::class, 'toggle'])->name('settings.toggle');
 
         // Support Tickets
         Route::get('/support-tickets', [\App\Http\Controllers\SupportTicketController::class, 'index'])->name('support-tickets.index');
@@ -407,6 +413,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Library Info
         Route::get('/library', [LibrarianLibrary::class, 'show'])->name('library.show');
+        Route::get('/library/geocode', [LibrarianLibrary::class, 'geocode'])->name('library.geocode');
         Route::put('/library', [LibrarianLibrary::class, 'update'])->name('library.update');
         Route::post('/library', [LibrarianLibrary::class, 'update'])->name('library.update.post');
 

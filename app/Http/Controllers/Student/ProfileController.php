@@ -31,6 +31,17 @@ class ProfileController extends Controller
         $data = $request->only(['name', 'email', 'phone', 'gender']);
 
         if ($request->filled('password')) {
+            $request->validate([
+                'current_password' => 'required|string',
+            ]);
+
+            if (!Hash::check($request->current_password, $user->password)) {
+                return response()->json([
+                    'message' => 'The provided current password does not match our records.',
+                    'errors' => ['current_password' => ['The provided current password does not match our records.']]
+                ], 422);
+            }
+
             $data['password'] = Hash::make($request->password);
         }
 
@@ -159,5 +170,25 @@ class ProfileController extends Controller
             'points_to_next_tier' => $pointsToNextTier,
             'progress' => $progress
         ];
+    }
+
+    /**
+     * Store or update device FCM token for push notifications
+     */
+    public function updateDeviceToken(Request $request)
+    {
+        $request->validate([
+            'fcm_token' => 'required|string',
+            'device_type' => 'nullable|string',
+        ]);
+
+        $user = $request->user();
+        $user->fcm_token = $request->fcm_token;
+        $user->save();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Device push token registered successfully',
+        ]);
     }
 }

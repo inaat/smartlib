@@ -7,7 +7,7 @@ use Illuminate\Database\Seeder;
 
 class SystemSettingSeeder extends Seeder
 {
-    public function run(): void
+    public function run(bool $forceReset = false): void
     {
         $settings = [
             // General Settings
@@ -29,7 +29,7 @@ class SystemSettingSeeder extends Seeder
             ],
             [
                 'key' => 'contact_email',
-                'value' => 'support@smartlib.com',
+                'value' => 'support@smartlib.pk',
                 'group' => 'general',
                 'type' => 'text',
                 'label' => 'Support Email',
@@ -37,7 +37,7 @@ class SystemSettingSeeder extends Seeder
             ],
             [
                 'key' => 'contact_phone',
-                'value' => '+92 300 1234567',
+                'value' => '+92 3432999924',
                 'group' => 'general',
                 'type' => 'text',
                 'label' => 'Support Contact Phone',
@@ -57,7 +57,7 @@ class SystemSettingSeeder extends Seeder
                 'group' => 'general',
                 'type' => 'boolean',
                 'label' => 'Allow Student Self-Registration',
-                'description' => 'Allow new students to sign up directly from the login page.',
+                'description' => 'When enabled, new students can register for an account online. When disabled, student self-registration is closed.',
             ],
             [
                 'key' => 'require_student_approval',
@@ -169,7 +169,21 @@ class SystemSettingSeeder extends Seeder
         SystemSetting::whereNotIn('key', $keysToKeep)->delete();
 
         foreach ($settings as $setting) {
-            SystemSetting::updateOrCreate(['key' => $setting['key']], $setting);
+            $existing = SystemSetting::where('key', $setting['key'])->first();
+            if ($existing) {
+                $updateData = [
+                    'group' => $setting['group'],
+                    'type' => $setting['type'],
+                    'label' => $setting['label'],
+                    'description' => $setting['description'],
+                ];
+                if ($forceReset) {
+                    $updateData['value'] = $setting['value'];
+                }
+                $existing->update($updateData);
+            } else {
+                SystemSetting::create($setting);
+            }
         }
     }
 }

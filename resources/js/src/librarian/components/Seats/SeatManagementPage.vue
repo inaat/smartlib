@@ -13,52 +13,7 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-3">
-        <!-- Layout Mode Switcher (Individual / Study Tables / Cabins) -->
-        <div class="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 gap-1">
-          <button
-            type="button"
-            @click="changeLayoutMode('individual')"
-            :class="[
-              'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer',
-              activeLayoutMode === 'individual'
-                ? 'bg-white text-emerald-700 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700'
-            ]"
-          >
-            <Armchair class="w-3.5 h-3.5" />
-            <span>Individual</span>
-          </button>
-
-          <button
-            type="button"
-            @click="changeLayoutMode('tables')"
-            :class="[
-              'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer',
-              activeLayoutMode === 'tables'
-                ? 'bg-white text-emerald-700 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700'
-            ]"
-          >
-            <Grid class="w-3.5 h-3.5" />
-            <span>Study Tables</span>
-          </button>
-
-          <button
-            type="button"
-            @click="changeLayoutMode('cabins')"
-            :class="[
-              'px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer',
-              activeLayoutMode === 'cabins'
-                ? 'bg-white text-emerald-700 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700'
-            ]"
-          >
-            <Building2 class="w-3.5 h-3.5" />
-            <span>Cabins</span>
-          </button>
-        </div>
-
-        <!-- Table Size Dropdown Selector (Clean Dropdown - No TABLE LAYOUT CONFIG text!) -->
+        <!-- Table Size Dropdown Selector (shows when study table layout is selected) -->
         <div v-if="activeLayoutMode === 'tables'" class="relative">
           <select 
             v-model="globalTableCapacity" 
@@ -193,6 +148,7 @@
               <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1.5 tracking-wider">Floor Section</label>
               <select 
                 v-model="selectedSeat.section_id"
+                @change="selectedSeat.subsection_id = null"
                 class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all cursor-pointer"
               >
                 <option :value="null">No Section</option>
@@ -389,14 +345,23 @@
 
           <div>
             <label class="block text-[10px] font-bold uppercase text-slate-455 mb-1">Target Floor</label>
-            <select v-model="seatForm.floor_id" required class="w-full px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none cursor-pointer">
+            <select 
+              v-model="seatForm.floor_id" 
+              @change="seatForm.section_id = null; seatForm.subsection_id = null"
+              required 
+              class="w-full px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none cursor-pointer"
+            >
               <option v-for="floor in floors" :key="floor.id" :value="floor.id">{{ floor.name }}</option>
             </select>
           </div>
 
           <div>
             <label class="block text-[10px] font-bold uppercase text-slate-455 mb-1">Target Section</label>
-            <select v-model="seatForm.section_id" class="w-full px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none cursor-pointer">
+            <select 
+              v-model="seatForm.section_id" 
+              @change="seatForm.subsection_id = null"
+              class="w-full px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none cursor-pointer"
+            >
               <option :value="null">No Section / Shared Zone</option>
               <option v-for="sec in sections.filter(s => s.floor_id === seatForm.floor_id)" :key="sec.id" :value="sec.id">{{ sec.name }}</option>
             </select>
@@ -574,9 +539,10 @@ const selectedSectionForSelectedSeat = computed(() => {
 
 const activeFloorId = computed(() => layoutRenderer.value?.activeFloorId || null);
 const activeSectionId = computed(() => layoutRenderer.value?.activeSectionId || null);
+const activeSubsectionId = computed(() => layoutRenderer.value?.activeSubsectionId || null);
 
 // Library dynamic seat layout mode synced across librarian and student panels
-const activeLayoutMode = ref('individual');
+const activeLayoutMode = ref(localStorage.getItem('smartlib_active_layout_mode') || 'individual');
 
 const changeLayoutMode = async (mode: string) => {
   activeLayoutMode.value = mode;
@@ -743,6 +709,7 @@ const fetchData = async (isSilent = false) => {
     sections.value = sectionsData;
     tables.value = tablesData;
     activeLayoutMode.value = libraryInfo.seat_layout_mode || 'individual';
+    localStorage.setItem('smartlib_active_layout_mode', activeLayoutMode.value);
     if (libraryInfo.table_capacity) {
       globalTableCapacity.value = libraryInfo.table_capacity;
       localStorage.setItem('smartlib_global_table_capacity', libraryInfo.table_capacity.toString());
@@ -835,9 +802,9 @@ const openAddSeatModal = () => {
     seat_type: 'regular',
     floor_id: activeFloorId.value,
     section_id: activeSectionId.value,
-    subsection_id: null
+    subsection_id: activeSubsectionId.value
   };
-  seatForm.value.seat_number = suggestNextSeatNumber(activeFloorId.value, activeSectionId.value);
+  seatForm.value.seat_number = suggestNextSeatNumber(activeFloorId.value, activeSectionId.value, activeSubsectionId.value);
   showSeatModal.value = true;
 };
 
@@ -846,6 +813,7 @@ const createSeat = async () => {
     const data = {
       floor_id: seatForm.value.floor_id,
       section_id: seatForm.value.section_id,
+      subsection_id: seatForm.value.subsection_id,
       seat_number: seatForm.value.seat_number,
       seat_type: seatForm.value.seat_type,
       status: 'available',
@@ -950,6 +918,7 @@ const saveSeat = async () => {
       seat_number: selectedSeat.value.seat_number,
       floor_id: selectedSeat.value.floor_id,
       section_id: selectedSeat.value.section_id,
+      subsection_id: selectedSeat.value.subsection_id,
       seat_type: selectedSeat.value.seat_type,
       status: selectedSeat.value.status,
       has_computer: selectedSeat.value.has_computer,

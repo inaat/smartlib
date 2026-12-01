@@ -145,10 +145,14 @@
         </div>
 
         <!-- Footer Link -->
-        <p class="text-center text-xs font-normal text-slate-500 mt-5">
+        <p v-if="allowUserRegistration" class="text-center text-xs font-normal text-slate-500 mt-5">
           Don't have an account?
           <router-link to="/register" class="font-semibold text-blue-600 hover:text-blue-700 hover:underline ml-1">Sign up for free</router-link>
         </p>
+        <div v-else class="text-center text-xs font-normal text-slate-500 mt-5 p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-left">
+          <p class="font-semibold text-slate-700">Student self-registration is closed.</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">Please contact your library administrator to obtain student credentials.</p>
+        </div>
       </div>
     </div>
 
@@ -234,6 +238,7 @@ import {
 
 const router = useRouter();
 const { login, fetchSettings } = useAuth();
+const { appName, maintenanceMode, allowUserRegistration, contactEmail, fetchPublicSettings } = useSettings();
 
 const formData = reactive({ email: '', password: '', remember: false });
 const errors = ref({
@@ -295,6 +300,7 @@ const handleSubmit = async () => {
 
 onMounted(() => {
   fetchSettings();
+  fetchPublicSettings();
 });
 </script>
 

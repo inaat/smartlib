@@ -12,7 +12,7 @@ class SystemSettingController extends Controller
     {
         SystemSetting::whereIn('key', ['max_booking_duration', 'allow_cancellations'])->delete();
         $seeder = new \Database\Seeders\SystemSettingSeeder();
-        $seeder->run();
+        $seeder->run(false);
 
         $settings = SystemSetting::all()->groupBy('group');
         return response()->json($settings);
@@ -25,8 +25,8 @@ class SystemSettingController extends Controller
         return response()->json([
             'site_name' => $allSettings->get('site_name')?->value ?? $allSettings->get('app_name')?->value ?? 'Smart Lib',
             'site_description' => $allSettings->get('site_description')?->value ?? '',
-            'contact_email' => $allSettings->get('contact_email')?->value ?? 'support@smartlib.com',
-            'contact_phone' => $allSettings->get('contact_phone')?->value ?? '',
+            'contact_email' => $allSettings->get('contact_email')?->value ?? 'support@smartlib.pk',
+            'contact_phone' => $allSettings->get('contact_phone')?->value ?? '+92 3432999924',
             'maintenance_mode' => SystemSetting::get('maintenance_mode', false),
             'allow_user_registration' => SystemSetting::get('allow_user_registration', true),
             'require_student_approval' => SystemSetting::get('require_student_approval', false),
@@ -96,15 +96,27 @@ class SystemSettingController extends Controller
         return response()->json($setting, 201);
     }
 
-    public function resetDefaults()
+    public function toggle(Request $request)
     {
-        $seeder = new \Database\Seeders\SystemSettingSeeder();
-        $seeder->run();
+        $request->validate([
+            'key' => 'required|string',
+        ]);
 
-        $settings = SystemSetting::all()->groupBy('group');
+        $setting = SystemSetting::where('key', $request->key)->first();
+        if (!$setting) {
+            return response()->json(['message' => 'Setting not found'], 404);
+        }
+
+        $currentVal = SystemSetting::get($request->key, false);
+        $newVal = !$currentVal;
+        $setting->update(['value' => $newVal ? 'true' : 'false']);
+
         return response()->json([
-            'message' => 'System settings reset to defaults successfully',
-            'settings' => $settings
+            'message' => "Setting '{$setting->label}' has been " . ($newVal ? 'enabled' : 'disabled') . ' successfully.',
+            'key' => $request->key,
+            'value' => $newVal ? 'true' : 'false',
+            'is_enabled' => $newVal,
+            'setting' => $setting->fresh()
         ]);
     }
 }

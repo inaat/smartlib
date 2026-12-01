@@ -1,7 +1,0 @@
-
-.fade-enter-active[data-v-95dcb33b], .fade-leave-active[data-v-95dcb33b] {
-  transition: opacity 0.2s ease;
-}
-.fade-enter-from[data-v-95dcb33b], .fade-leave-to[data-v-95dcb33b] {
-  opacity: 0;
-}

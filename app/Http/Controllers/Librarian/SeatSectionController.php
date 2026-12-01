@@ -26,6 +26,13 @@ class SeatSectionController extends Controller
             }])
             ->get()
             ->map(function ($section) {
+                // Ensure section total_seats is at least the actual seat count
+                $actualSeatsCount = $section->seats_count ?? $section->seats()->count();
+                if ($section->total_seats < $actualSeatsCount) {
+                    $section->total_seats = $actualSeatsCount;
+                    SeatSection::where('id', $section->id)->update(['total_seats' => $actualSeatsCount]);
+                }
+
                 $section->available_seats = $section->seats()->where('status', 'available')->count();
                 $section->occupied_seats = $section->seats()->whereIn('status', ['reserved', 'occupied'])->count();
                 

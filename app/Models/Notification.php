@@ -55,7 +55,7 @@ class Notification extends Model
             }
         }
 
-        return self::create([
+        $notification = self::create([
             'user_id' => $userId,
             'type' => $type,
             'title' => $title,
@@ -64,5 +64,24 @@ class Notification extends Model
             'related_id' => $related ? $related->id : null,
             'is_read' => false,
         ]);
+
+        // Dispatch instant FCM Push Notification to phone notification bar (whether open or closed)
+        try {
+            \App\Services\PushNotificationService::sendToUser(
+                $userId,
+                $title,
+                $message,
+                [
+                    'type' => $type,
+                    'id' => $notification->id,
+                    'related_id' => $related ? (string) $related->id : '',
+                    'related_type' => $related ? get_class($related) : '',
+                ]
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('FCM Push notification error in Notification::send: ' . $e->getMessage());
+        }
+
+        return $notification;
     }
 }

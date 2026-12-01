@@ -420,9 +420,7 @@
                               <div>
                                 <div class="font-bold text-slate-800 flex items-center gap-2 flex-wrap">
                                   <span>{{ sub.name }}</span>
-                                  <span v-if="sub.code && sub.code.toLowerCase() !== sub.name.toLowerCase()" class="text-[9px] font-extrabold bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-100 uppercase">Prefix: {{ sub.code }}</span>
                                   <span v-if="sub.academic_level && sub.academic_level !== 'all' && sub.academic_level.toLowerCase() !== sub.name.toLowerCase()" class="text-[9px] font-bold bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded border border-amber-100 uppercase">{{ sub.academic_level }}</span>
-                                  <span class="text-[9px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded border border-emerald-100 uppercase">{{ sub.total_seats || 0 }} Seats Allocated</span>
                                 </div>
                                 <div class="text-[10px] text-slate-400 mt-0.5">{{ sub.description || 'No description' }} &bull; {{ sub.seats?.length || sub.seats_count || 0 }} assigned seats</div>
                               </div>

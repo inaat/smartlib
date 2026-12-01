@@ -97,11 +97,7 @@ class IcapChatbotController extends Controller
 
             $candidateModels = array_unique(array_filter([
                 $model,
-                'gemini-2.5-flash',
-                'gemini-2.0-flash',
-                'gemini-1.5-flash-latest',
-                'gemini-1.5-pro',
-                'gemini-flash'
+                'gemini-1.5-flash'
             ]));
 
             $response = null;
@@ -111,7 +107,7 @@ class IcapChatbotController extends Controller
             foreach ($candidateModels as $currentModel) {
                 $url = "https://generativelanguage.googleapis.com/v1beta/models/{$currentModel}:generateContent?key={$apiKey}";
 
-                $res = Http::timeout(30)
+                $res = Http::timeout(10)
                     ->withHeaders(['Content-Type' => 'application/json'])
                     ->post($url, $payload);
 

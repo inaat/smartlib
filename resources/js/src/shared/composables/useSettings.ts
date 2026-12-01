@@ -1,11 +1,11 @@
 import { ref } from 'vue';
 import axios from 'axios';
 
-const appName = ref('Smart Lib');
+const appName = ref('SmartLib');
 const appLogo = ref<string | null>(null);
 const siteDescription = ref('Intelligent library management platform for seat booking, inventory, and analytics.');
-const contactEmail = ref('support@smartlib.com');
-const contactPhone = ref('+92 300 1234567');
+const contactEmail = ref('support@smartlib.pk');
+const contactPhone = ref('+92 3432999924');
 const maintenanceMode = ref(false);
 const allowUserRegistration = ref(true);
 const requireStudentApproval = ref(false);

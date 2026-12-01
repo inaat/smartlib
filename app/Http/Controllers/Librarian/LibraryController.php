@@ -405,4 +405,92 @@ class LibraryController extends Controller
             ]
         ]);
     }
+
+    /**
+     * Search geocoding locations with auto-fallback for map selection dropdown.
+     */
+    public function geocode(Request $request)
+    {
+        $query = trim($request->input('q', ''));
+        if (strlen($query) < 2) {
+            return response()->json([]);
+        }
+
+        $cacheKey = 'geocode_' . md5(strtolower($query));
+        $cached = \Illuminate\Support\Facades\Cache::get($cacheKey);
+        if ($cached) {
+            return response()->json($cached);
+        }
+
+        $results = [];
+
+        // 1. Try OpenStreetMap Nominatim with proper headers
+        try {
+            $response = \Illuminate\Support\Facades\Http::withHeaders([
+                'User-Agent' => 'SmartLib-App/1.0 (contact@smartlib.local)',
+                'Accept' => 'application/json',
+            ])->timeout(4)->get('https://nominatim.openstreetmap.org/search', [
+                'format' => 'json',
+                'q' => $query,
+                'limit' => 8,
+                'addressdetails' => 1,
+            ]);
+
+            if ($response->successful()) {
+                $raw = $response->json();
+                if (is_array($raw) && count($raw) > 0) {
+                    $results = array_map(function ($item) {
+                        return [
+                            'display_name' => $item['display_name'] ?? '',
+                            'lat' => (string)($item['lat'] ?? 0),
+                            'lon' => (string)($item['lon'] ?? 0),
+                            'type' => $item['type'] ?? '',
+                        ];
+                    }, $raw);
+                }
+            }
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::warning('Nominatim geocode error: ' . $e->getMessage());
+        }
+
+        // 2. Fallback to Photon (OSM geocoder by Komoot)
+        if (empty($results)) {
+            try {
+                $photon = \Illuminate\Support\Facades\Http::timeout(4)->get('https://photon.komoot.io/api/', [
+                    'q' => $query,
+                    'limit' => 8,
+                ]);
+
+                if ($photon->successful()) {
+                    $features = $photon->json()['features'] ?? [];
+                    $results = array_map(function ($f) {
+                        $p = $f['properties'] ?? [];
+                        $coords = $f['geometry']['coordinates'] ?? [0, 0];
+                        $name = $p['name'] ?? '';
+                        $parts = array_filter([
+                            $name,
+                            $p['street'] ?? '',
+                            $p['city'] ?? $p['county'] ?? '',
+                            $p['state'] ?? '',
+                            $p['country'] ?? ''
+                        ]);
+                        return [
+                            'display_name' => implode(', ', $parts),
+                            'lat' => (string)($coords[1] ?? 0),
+                            'lon' => (string)($coords[0] ?? 0),
+                            'type' => $p['type'] ?? ($p['osm_value'] ?? ''),
+                        ];
+                    }, $features);
+                }
+            } catch (\Exception $e) {
+                \Illuminate\Support\Facades\Log::warning('Photon geocode error: ' . $e->getMessage());
+            }
+        }
+
+        if (!empty($results)) {
+            \Illuminate\Support\Facades\Cache::put($cacheKey, $results, 3600);
+        }
+
+        return response()->json($results);
+    }
 }

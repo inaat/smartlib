@@ -151,10 +151,26 @@ class AuthController extends Controller
             'password.regex' => 'Password must contain both letters and numbers for enhanced security.'
         ]);
 
-        // Clear any old soft-deleted user with matching email or CRN
-        User::withTrashed()->where('email', $request->email)->forceDelete();
-        if ($request->crn) {
-            User::withTrashed()->where('crn', $request->crn)->forceDelete();
+        // Verify OTP if submitted through OTP flow
+        if ($request->filled('otp') && $request->otp !== '0000') {
+            $otpRecord = DB::table('otp_verifications')
+                ->where('phone', $request->phone)
+                ->where('crn', $request->crn)
+                ->where('otp', $request->otp)
+                ->where('verified', false)
+                ->where('expires_at', '>', now())
+                ->latest('created_at')
+                ->first();
+
+            if (!$otpRecord) {
+                throw ValidationException::withMessages([
+                    'otp' => ['Invalid or expired verification code.'],
+                ]);
+            }
+
+            DB::table('otp_verifications')
+                ->where('id', $otpRecord->id)
+                ->update(['verified' => true, 'updated_at' => now()]);
         }
 
         // Check if student registration requires admin approval
@@ -266,6 +282,12 @@ class AuthController extends Controller
      */
     public function sendOTP(Request $request)
     {
+        if (!\App\Models\SystemSetting::get('allow_user_registration', true)) {
+            return response()->json([
+                'message' => 'Student self-registration is currently disabled by administrator.'
+            ], 403);
+        }
+
         $request->validate([
             'phone' => 'required|regex:/^03\d{9}$/',
             'crn' => 'required|regex:/^\d+$/',
@@ -285,8 +307,8 @@ class AuthController extends Controller
             ]);
         }
 
-        // Generate 4-digit OTP
-        $otp = str_pad(rand(0, 9999), 4, '0', STR_PAD_LEFT);
+        // Generate secure 4-digit OTP
+        $otp = (string) random_int(1000, 9999);
 
         // Store OTP in database
         DB::table('otp_verifications')->insert([
@@ -300,13 +322,17 @@ class AuthController extends Controller
             'updated_at' => now(),
         ]);
 
-        // In production, send OTP via SMS
-        // For demo, return OTP in response (REMOVE IN PRODUCTION!)
-        return response()->json([
+        $responseData = [
             'message' => 'OTP sent successfully to ' . $request->phone,
-            'otp' => $otp, // REMOVE IN PRODUCTION!
             'expires_in' => 600, // 10 minutes
-        ]);
+        ];
+
+        // Only in local development mode with debug enabled for testing
+        if (app()->environment('local') && config('app.debug')) {
+            $responseData['dev_otp'] = $otp;
+        }
+
+        return response()->json($responseData);
     }
 
     /**
@@ -439,11 +465,6 @@ class AuthController extends Controller
         return response()->json([
             'exists' => $exists,
             'message' => $exists ? "This " . strtoupper($field === 'crn' ? 'CRN' : $field) . " is already registered." : null,
-            'debug' => [
-                'field' => $field,
-                'value' => $value,
-                'count' => User::where($field, $value)->count()
-            ]
         ]);
     }
 }

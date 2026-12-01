@@ -49,10 +49,15 @@ class AttendanceController extends Controller
             }
         }
 
-        $perPage = $request->input('per_page', 15);
-        $attendance = ($perPage === 'all' || $perPage === -1) 
-            ? $query->latest('check_in_time')->paginate(999999)
-            : $query->latest('check_in_time')->paginate($perPage);
+        $rawPerPage = $request->input('per_page', 15);
+        if ($rawPerPage === 'all' || $rawPerPage === -1 || (int)$rawPerPage > 100) {
+            $perPage = 100; // Safe cap to prevent Out-Of-Memory exhaustion
+        } elseif ((int)$rawPerPage <= 0) {
+            $perPage = 15;
+        } else {
+            $perPage = (int)$rawPerPage;
+        }
+        $attendance = $query->latest('check_in_time')->paginate($perPage);
 
         return response()->json($attendance);
     }

@@ -777,7 +777,7 @@
           <p class="text-xs text-slate-500 font-medium">Click on the map or drag the marker to pin your library's exact coordinates.</p>
           
           <!-- Search input & Search Button with Live Dropdown -->
-          <div class="relative">
+          <div class="relative z-[1001]" ref="searchContainerRef">
             <div class="flex items-center gap-2">
               <div class="relative flex-1">
                 <input
@@ -785,22 +785,33 @@
                   v-model="mapSearchQuery"
                   @input="onSearchInput"
                   @focus="showSearchDropdown = searchResults.length > 0"
-                  @blur="closeSearchDropdown"
                   @keydown.enter.prevent="executeSearchLocation"
+                  @keydown.down.prevent="navigateDropdown(1)"
+                  @keydown.up.prevent="navigateDropdown(-1)"
+                  @keydown.esc="showSearchDropdown = false"
                   type="text"
                   placeholder="Type city, area, or address (e.g. Lahore, Pakistan)..."
-                  class="w-full pl-9 pr-4 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-xs text-slate-700 font-semibold bg-slate-50/50"
+                  class="w-full pl-9 pr-8 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-xs text-slate-700 font-semibold bg-slate-50/50"
                   autocomplete="off"
                 />
                 <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <button
+                  v-if="mapSearchQuery"
+                  type="button"
+                  @click="clearSearch"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                  title="Clear search"
+                >
+                  <X class="w-3.5 h-3.5" />
+                </button>
               </div>
               <button
                 type="button"
                 @click="executeSearchLocation"
-                :disabled="mapSearchLoading"
+                :disabled="isSearchingDropdown || mapSearchLoading"
                 class="px-4.5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer flex items-center space-x-1.5 shrink-0 disabled:opacity-50"
               >
-                <RefreshCw v-if="mapSearchLoading" class="w-3.5 h-3.5 animate-spin" />
+                <RefreshCw v-if="isSearchingDropdown || mapSearchLoading" class="w-3.5 h-3.5 animate-spin" />
                 <Search v-else class="w-3.5 h-3.5" />
                 <span>Search</span>
               </button>
@@ -808,34 +819,52 @@
 
             <!-- Live Location Dropdown Menu -->
             <div
-              v-if="showSearchDropdown && searchResults.length > 0"
-              class="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-2xl shadow-xl border border-slate-100 z-50 overflow-hidden max-h-60 overflow-y-auto text-left"
+              v-if="showSearchDropdown"
+              class="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-2xl shadow-2xl border border-slate-200 z-[1002] overflow-hidden max-h-72 overflow-y-auto text-left"
             >
-              <div
-                v-for="(result, index) in searchResults"
-                :key="index"
-                @mousedown.prevent="selectLocationResult(result)"
-                class="p-3 hover:bg-emerald-50/80 border-b border-slate-50 last:border-none cursor-pointer transition-colors flex items-start space-x-3"
-              >
-                <MapPin class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <div class="min-w-0 flex-1">
-                  <div class="text-xs font-bold text-slate-800 truncate">
-                    {{ result.display_name.split(',')[0] }}
+              <!-- Searching state -->
+              <div v-if="isSearchingDropdown || mapSearchLoading" class="p-4 text-center text-xs font-semibold text-slate-500 flex items-center justify-center space-x-2">
+                <RefreshCw class="w-4 h-4 animate-spin text-emerald-600" />
+                <span>Searching places for "{{ mapSearchQuery }}"...</span>
+              </div>
+
+              <!-- Results list -->
+              <template v-else-if="searchResults.length > 0">
+                <div class="px-3.5 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Matching Places ({{ searchResults.length }})
+                  </span>
+                  <span class="text-[10px] text-slate-400">Click a place to position pin</span>
+                </div>
+                <div
+                  v-for="(result, index) in searchResults"
+                  :key="index"
+                  @mousedown.prevent="selectLocationResult(result)"
+                  :class="[
+                    'p-3 hover:bg-emerald-50/90 border-b border-slate-50 last:border-none cursor-pointer transition-colors flex items-start space-x-3 group',
+                    selectedDropdownIndex === index ? 'bg-emerald-50' : ''
+                  ]"
+                >
+                  <div class="w-7 h-7 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+                    <MapPin class="w-3.5 h-3.5" />
                   </div>
-                  <div class="text-[10px] text-slate-400 font-medium truncate mt-0.5">
-                    {{ result.display_name }}
+                  <div class="min-w-0 flex-1">
+                    <div class="text-xs font-bold text-slate-800 truncate group-hover:text-emerald-900">
+                      {{ result.display_name.split(',')[0] }}
+                    </div>
+                    <div class="text-[10px] text-slate-400 font-medium truncate mt-0.5 group-hover:text-slate-600">
+                      {{ result.display_name }}
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
+              </template>
 
-            <!-- Loading indicator for live search -->
-            <div
-              v-if="isSearchingDropdown"
-              class="absolute left-0 right-0 top-full mt-1.5 bg-white p-3 rounded-2xl shadow-md border border-slate-100 z-50 text-center text-xs font-semibold text-slate-400 flex items-center justify-center space-x-2"
-            >
-              <RefreshCw class="w-3.5 h-3.5 animate-spin text-emerald-600" />
-              <span>Searching matching locations...</span>
+              <!-- Empty state -->
+              <div v-else-if="mapSearchQuery.trim().length >= 2" class="p-5 text-center text-xs text-slate-400">
+                <MapPinOff class="w-6 h-6 text-slate-300 mx-auto mb-1.5" />
+                <p class="font-bold text-slate-600">No matching places found</p>
+                <p class="text-[10px] text-slate-400 mt-0.5">Try searching with a city or country name (e.g. "{{ mapSearchQuery }}, Pakistan")</p>
+              </div>
             </div>
           </div>
 
@@ -1033,11 +1062,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
 import {
   Building2,
   Armchair,
   MapPin,
+  MapPinOff,
   Save,
   Wifi,
   Coffee,
@@ -1072,7 +1102,7 @@ import {
   Plus,
   Upload
 } from 'lucide-vue-next';
-import { librarianAPI } from '@/shared/services/api';
+import api, { librarianAPI } from '@/shared/services/api';
 
 import { useSwal } from '@/shared/composables/useSwal';
 const { showSuccess, showError, showWarning } = useSwal();
@@ -1291,14 +1321,97 @@ const tempLatitude = ref<number | null>(null);
 const tempLongitude = ref<number | null>(null);
 const mapSearchQuery = ref('');
 const mapSearchLoading = ref(false);
-const searchResults = ref<Array<{ display_name: string; lat: string; lon: string }>>([]);
+const searchResults = ref<Array<{ display_name: string; lat: string; lon: string; type?: string }>>([]);
 const showSearchDropdown = ref(false);
 const isSearchingDropdown = ref(false);
+const searchContainerRef = ref<HTMLElement | null>(null);
+const selectedDropdownIndex = ref<number>(-1);
 let searchDebounceTimer: any = null;
 
 let pickerMap: any = null;
 let pickerMarker: any = null;
 declare const L: any;
+
+const clearSearch = () => {
+  mapSearchQuery.value = '';
+  searchResults.value = [];
+  showSearchDropdown.value = false;
+  selectedDropdownIndex.value = -1;
+};
+
+const navigateDropdown = (direction: number) => {
+  if (!searchResults.value.length) return;
+  showSearchDropdown.value = true;
+  const newIndex = selectedDropdownIndex.value + direction;
+  if (newIndex >= 0 && newIndex < searchResults.value.length) {
+    selectedDropdownIndex.value = newIndex;
+  }
+};
+
+const searchLocations = async (queryText: string) => {
+  const clean = queryText.trim();
+  if (clean.length < 2) {
+    searchResults.value = [];
+    showSearchDropdown.value = false;
+    isSearchingDropdown.value = false;
+    return;
+  }
+
+  isSearchingDropdown.value = true;
+  showSearchDropdown.value = true;
+  selectedDropdownIndex.value = -1;
+
+  try {
+    // 1. Primary: Server-side geocoding proxy (clean, reliable, no CORS issues)
+    const response = await api.get('/librarian/library/geocode', {
+      params: { q: clean }
+    });
+
+    if (response.data && Array.isArray(response.data) && response.data.length > 0) {
+      searchResults.value = response.data;
+      return;
+    }
+  } catch (backendErr) {
+    console.warn('Backend geocode API error, trying client fallbacks:', backendErr);
+  }
+
+  // 2. Fallback: Photon by Komoot (OpenStreetMap data with public CORS support)
+  try {
+    const photonRes = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(clean)}&limit=8`);
+    const photonData = await photonRes.json();
+    if (photonData?.features && photonData.features.length > 0) {
+      searchResults.value = photonData.features.map((f: any) => {
+        const p = f.properties || {};
+        const coords = f.geometry?.coordinates || [0, 0];
+        const name = p.name || '';
+        const parts = [name, p.street, p.city || p.county, p.state, p.country].filter(Boolean);
+        return {
+          display_name: parts.join(', '),
+          lat: String(coords[1] || 0),
+          lon: String(coords[0] || 0),
+          type: p.type || p.osm_value || ''
+        };
+      });
+      return;
+    }
+  } catch (photonErr) {
+    console.warn('Photon fallback error:', photonErr);
+  }
+
+  // 3. Fallback: Direct OpenStreetMap Nominatim
+  try {
+    const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(clean)}&limit=8`);
+    const nomData = await nomRes.json();
+    if (Array.isArray(nomData)) {
+      searchResults.value = nomData;
+    }
+  } catch (nomErr) {
+    console.error('All geocoding services failed:', nomErr);
+    searchResults.value = [];
+  } finally {
+    isSearchingDropdown.value = false;
+  }
+};
 
 const onSearchInput = () => {
   if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
@@ -1311,25 +1424,46 @@ const onSearchInput = () => {
     return;
   }
 
-  isSearchingDropdown.value = true;
-  searchDebounceTimer = setTimeout(async () => {
-    try {
-      const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=6`);
-      const data = await response.json();
-      searchResults.value = data || [];
-      showSearchDropdown.value = searchResults.value.length > 0;
-    } catch (err) {
-      console.error('Error fetching location suggestions:', err);
-    } finally {
-      isSearchingDropdown.value = false;
+  searchDebounceTimer = setTimeout(() => {
+    searchLocations(query);
+  }, 280);
+};
+
+const executeSearchLocation = async () => {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+  const query = mapSearchQuery.value.trim();
+  if (!query) {
+    showWarning('Search Empty', 'Please enter a city or location to search.');
+    return;
+  }
+
+  // If user navigated with keyboard arrows and pressed enter
+  if (selectedDropdownIndex.value >= 0 && searchResults.value[selectedDropdownIndex.value]) {
+    selectLocationResult(searchResults.value[selectedDropdownIndex.value]);
+    return;
+  }
+
+  mapSearchLoading.value = true;
+  await searchLocations(query);
+  mapSearchLoading.value = false;
+
+  // Center map on the top result for immediate preview while keeping dropdown list visible
+  if (searchResults.value.length > 0) {
+    const topResult = searchResults.value[0];
+    const lat = parseFloat(topResult.lat);
+    const lng = parseFloat(topResult.lon);
+    tempLatitude.value = lat;
+    tempLongitude.value = lng;
+    if (pickerMap && pickerMarker) {
+      pickerMap.setView([lat, lng], 15);
+      pickerMarker.setLatLng([lat, lng]);
     }
-  }, 300);
+  }
 };
 
 const selectLocationResult = (result: { display_name: string; lat: string; lon: string }) => {
   mapSearchQuery.value = result.display_name;
   showSearchDropdown.value = false;
-  searchResults.value = [];
 
   const lat = parseFloat(result.lat);
   const lng = parseFloat(result.lon);
@@ -1340,12 +1474,7 @@ const selectLocationResult = (result: { display_name: string; lat: string; lon: 
     pickerMap.setView([lat, lng], 16);
     pickerMarker.setLatLng([lat, lng]);
   }
-};
-
-const closeSearchDropdown = () => {
-  setTimeout(() => {
-    showSearchDropdown.value = false;
-  }, 200);
+  showSuccess('Location Selected', result.display_name.split(',')[0]);
 };
 
 const loadLeafletScript = (): Promise<void> => {
@@ -1369,41 +1498,6 @@ const loadLeafletScript = (): Promise<void> => {
     script.onerror = () => reject(new Error('Failed to load Leaflet map engine'));
     document.head.appendChild(script);
   });
-};
-
-const executeSearchLocation = async () => {
-  const query = mapSearchQuery.value.trim();
-  if (!query) {
-    showWarning('Search Empty', 'Please enter a city or location to search.');
-    return;
-  }
-
-  mapSearchLoading.value = true;
-
-  try {
-    const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`);
-    const data = await response.json();
-
-    if (data && data.length > 0) {
-      const lat = parseFloat(data[0].lat);
-      const lng = parseFloat(data[0].lon);
-      tempLatitude.value = lat;
-      tempLongitude.value = lng;
-
-      if (pickerMap && pickerMarker) {
-        pickerMap.setView([lat, lng], 16);
-        pickerMarker.setLatLng([lat, lng]);
-      }
-      showSuccess('Location Found', `Map centered on: ${data[0].display_name.split(',')[0]}`);
-    } else {
-      showWarning('Not Found', `Could not find location for "${query}". Try adding city or country name.`);
-    }
-  } catch (err) {
-    console.error('Geocoding error:', err);
-    showError('Search Error', 'Failed to search location.');
-  } finally {
-    mapSearchLoading.value = false;
-  }
 };
 
 const openMapModal = async () => {
@@ -1653,6 +1747,7 @@ const saveChanges = async () => {
     }
 
     await librarianAPI.updateLibraryInfo(formData);
+    localStorage.setItem('smartlib_active_layout_mode', libraryData.value.seat_layout_mode);
     showSuccess('Saved!', 'Library information updated successfully');
 
     selectedPhoto.value = null;
@@ -1759,9 +1854,20 @@ watch(activeTab, (newTab) => {
   }
 });
 
+const handleClickOutsideSearch = (e: MouseEvent) => {
+  if (searchContainerRef.value && !searchContainerRef.value.contains(e.target as Node)) {
+    showSearchDropdown.value = false;
+  }
+};
+
 onMounted(() => {
   fetchLibraryInfo();
   fetchReviews();
+  document.addEventListener('click', handleClickOutsideSearch);
+});
+
+onUnmounted(() => {
+  document.removeEventListener('click', handleClickOutsideSearch);
 });
 </script>
 

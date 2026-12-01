@@ -721,7 +721,7 @@ const getSectionTables = (sectionId: number) => {
 };
 
 // Expose active state properties for parent components
-defineExpose({ activeFloorId, activeSectionId });
+defineExpose({ activeFloorId, activeSectionId, activeSubsectionId });
 </script>
 
 <style scoped>

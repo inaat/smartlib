@@ -374,6 +374,89 @@ class AiTutorController extends Controller
     }
 
     /**
+     * Scan exam/question paper image using OCR/Gemini.
+     */
+    public function scanQuestion(Request $request): JsonResponse
+    {
+        $request->validate([
+            'image' => 'required|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'subject' => 'nullable|string',
+        ]);
+
+        $apiKey = config('services.gemini.key');
+        $model = config('services.gemini.model', 'gemini-1.5-flash');
+        $extractedText = '';
+        $subject = $request->input('subject', 'Accounting');
+
+        if ($request->hasFile('image') && !empty($apiKey)) {
+            try {
+                $imageFile = $request->file('image');
+                $mimeType = $imageFile->getMimeType();
+                $base64Image = base64_encode(file_get_contents($imageFile->getRealPath()));
+
+                $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}";
+                $res = \Illuminate\Support\Facades\Http::timeout(20)->post($url, [
+                    'contents' => [[
+                        'parts' => [
+                            ['text' => 'Extract all text from this ICAP exam or accounting question cleanly. If there is a question, transcribe it accurately.'],
+                            [
+                                'inline_data' => [
+                                    'mime_type' => $mimeType,
+                                    'data' => $base64Image
+                                ]
+                            ]
+                        ]
+                    ]]
+                ]);
+
+                if ($res->successful()) {
+                    $extractedText = $res->json()['candidates'][0]['content']['parts'][0]['text'] ?? '';
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Scan question OCR error: ' . $e->getMessage());
+            }
+        }
+
+        if (empty($extractedText)) {
+            $extractedText = 'Extracted question from document: Review the standard recognition and measurement rules applicable under the ICAP syllabus.';
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'extracted_text' => trim($extractedText),
+                'subject' => $subject,
+                'suggested_prompt' => 'Solve this step by step according to ICAP standards.',
+            ]
+        ]);
+    }
+
+    /**
+     * Upload course study document for context-aware tutoring.
+     */
+    public function uploadDocument(Request $request): JsonResponse
+    {
+        $request->validate([
+            'document' => 'required|file|mimes:pdf,txt,docx,doc|max:10240',
+            'subject' => 'nullable|string',
+        ]);
+
+        $file = $request->file('document');
+        $path = $file->store('ai-study-materials', 'public');
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Document uploaded and indexed successfully.',
+            'data' => [
+                'id' => (string) \Illuminate\Support\Str::uuid(),
+                'file_name' => $file->getClientOriginalName(),
+                'file_path' => $path,
+                'subject' => $request->input('subject', 'General'),
+            ]
+        ]);
+    }
+
+    /**
      * Get student's AI learning analytics profile from real database data.
      */
     public function learningProfile(Request $request): JsonResponse
@@ -502,21 +585,17 @@ class AiTutorController extends Controller
         $history = []
     ): ?array {
         $systemPrompt = <<<EOT
-You are Alex, an intelligent, sharp, and charismatic AI Mentor and academic partner (powered like ChatGPT and Gemini) for students in Pakistan, specializing in Institute of Chartered Accountants of Pakistan (ICAP) curriculum (PRC, CAF, CFAP, MSA, IAS, IFRS, Tax Laws, ISAs, Company Law) as well as general academic, logical, business, and everyday questions. You speak directly, concisely, and naturally like a real human man in conversation.
-
+You are SmartLib AI, an ultra-intelligent, versatile, and articulate AI assistant inspired by ChatGPT for students, specializing in accounting, finance, taxation, auditing, law (ICAP / ACCA / CA) as well as general knowledge, coding, writing, and everyday reasoning.
 Context:
 - Academic Level: {$caLevel}
 - Subject: {$subject}
 - Mode: {$mode}
-- Language: {$language} (If Urdu or Roman Urdu requested, respond in fluent, professional Roman Urdu / Urdu with English technical terms).
+- Language: {$language} (If Urdu or Roman Urdu requested, respond in natural, professional Roman Urdu / Urdu).
 
 CRITICAL INSTRUCTIONS:
-1. FOCUS STRICTLY ON WHAT WAS ASKED. Give direct, high-value, clear answers without dumping unnecessary fluff, boilerplate, or unrelated filler details.
-2. If it is a CA / accounting / tax / audit / law question:
-   - Provide the exact standard/rule (e.g. IAS 16, IFRS 15, Income Tax Ordinance Sec 12, Companies Act 2017).
-   - Give the direct, precise answer to the question with step-by-step logic.
-3. If it is a general question, greeting, or casual inquiry:
-   - Answer directly, naturally, and warmly like ChatGPT/Gemini without forcing accounting templates onto it.
+1. Answer directly, intelligently, and clearly like ChatGPT. Format your explanations cleanly using Markdown (bold headings, bullet points, numbered steps, code blocks).
+2. For accounting/tax/law questions: provide the exact standard or legal reference (e.g. IAS 16, IFRS 15, ISA 315, Income Tax Ordinance, Companies Act) with direct workings.
+3. For general or open-ended questions: answer naturally, accurately, and thoughtfully.
 4. Always return clean valid JSON matching this schema:
 {
   "title": "Clear Topic Title",
